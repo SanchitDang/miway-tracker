@@ -2,7 +2,9 @@
 
 How to put the app online for free, and how to look after it. The backend runs on Render and the frontend on Vercel. See the [architecture](ARCHITECTURE.md#branches-and-deployment) for why.
 
-Both hosts read their settings from this repository: [render.yaml](../render.yaml) and [frontend/vercel.json](../frontend/vercel.json). No tokens are stored in GitHub.
+The app is at https://whereismybus-app.vercel.app and the backend at https://whereismybus-srcw.onrender.com.
+
+Vercel reads its settings from [frontend/vercel.json](../frontend/vercel.json). Render reads [render.yaml](../render.yaml) only for a service created as a Blueprint. The current one was [created by hand](#render-without-a-blueprint), so change its settings in the Render dashboard and keep the file in step. No tokens are stored in GitHub.
 
 ## First release
 
@@ -15,6 +17,25 @@ Each site needs the other's address, so do these in order.
 5. Copy the frontend's main address from its project page, not the longer address of a single deployment.
 6. **Connect them.** In Render, open the service's **Environment** page and set `ALLOWED_ORIGINS` to the address from step 5, with no slash at the end. Save and redeploy.
 7. Open the frontend. It should show "Live" in the header.
+
+## Render without a Blueprint
+
+**New > Web Service** also works, but only after the code is on `main`. Set these by hand:
+
+| Setting | Value |
+|---|---|
+| Language | Docker |
+| Branch | `main` |
+| Region | Ohio |
+| Root Directory | `backend` |
+| Dockerfile Path | `./Dockerfile` |
+| Docker Build Context Directory | `.` |
+| Compute | Free |
+| Health Check Path | `/api/health/live` |
+| Auto-Deploy | On Commit |
+| `ALLOWED_ORIGINS` | As in the steps above |
+
+Render shows a fixed `backend/` in front of the two Docker paths. Don't type it again. The error `failed to read dockerfile: open backend: not a regular file` means the Dockerfile path points to the folder.
 
 ## Uptime monitor
 

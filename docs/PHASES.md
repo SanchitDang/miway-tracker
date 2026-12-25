@@ -88,10 +88,12 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 - [x] PWA support and Add to Home Screen
 - [x] Hosting settings in the repository, and a [deployment guide](DEPLOYMENT.md)
-- [ ] Connect Render and Vercel to `main`, each limited to its own folder
-- [ ] Release by merging `dev` into `main`, and confirm both deploy automatically
+- [x] Connect Render and Vercel to `main`, each limited to its own folder
+- [x] First release, checked on the real addresses: live data, saved stops and opening offline
+- [ ] Confirm that a later merge into `main` deploys both automatically
 - [ ] Test a rollback
-- [ ] Set up the uptime monitor and alerts
+- [x] Set up the uptime monitor
+- [ ] Confirm that its alerts arrive
 - [ ] Check ETA accuracy against real buses on a weekday
 
 ## Open items
