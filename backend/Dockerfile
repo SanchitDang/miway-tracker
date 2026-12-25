@@ -5,10 +5,10 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY data ./data
-RUN cargo build --release --locked --bin miway-backend
+RUN cargo build --release --locked --bin whereismybus-backend
 
 # Runtime stage: no shell or package manager, and not run as root.
 FROM gcr.io/distroless/cc-debian12:nonroot
-COPY --from=build /app/target/release/miway-backend /miway-backend
+COPY --from=build /app/target/release/whereismybus-backend /whereismybus-backend
 EXPOSE 8787
-ENTRYPOINT ["/miway-backend"]
+ENTRYPOINT ["/whereismybus-backend"]

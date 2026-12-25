@@ -8,6 +8,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 | Topic | Decision | Reason |
 |---|---|---|
+| Name | `whereismybus`, renamed from `miway-tracker` | Support for other routes is planned |
 | Repository | One public monorepo, separate `backend/` and `frontend/` | Independent builds and deployments |
 | Branches | Develop on `dev`; merge to `main` only to release | `main` always matches production |
 | Deployment | A merge to `main` deploys automatically through the Render and Vercel GitHub integrations | No deploy tokens to store or leak |

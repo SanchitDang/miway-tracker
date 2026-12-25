@@ -1,6 +1,6 @@
-# MiWay Route 90 Tracker
+# Where Is My Bus
 
-A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
+A mobile-first live bus tracker, starting with MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
 **[Open the app](https://whereismybus-app.vercel.app)**
 

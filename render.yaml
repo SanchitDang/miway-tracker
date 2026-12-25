@@ -2,7 +2,7 @@
 # from this repository, and again whenever this file changes on `main`.
 services:
   - type: web
-    name: miway-route90-api
+    name: whereismybus
     runtime: docker
     plan: free
     region: ohio

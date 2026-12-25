@@ -4,7 +4,7 @@
 
 use std::{error::Error, fs, io::Cursor};
 
-use miway_backend::{
+use whereismybus_backend::{
     domain::schedule::Schedule,
     gtfs::static_feed,
     services::static_feed_client::{Download, MIWAY_STATIC_URL, StaticFeedClient},

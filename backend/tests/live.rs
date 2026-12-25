@@ -12,7 +12,10 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Duration, Utc};
-use miway_backend::{
+use prost::Message;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use whereismybus_backend::{
     api::{self, AppState},
     config::Config,
     domain::{live::FreshnessLimits, schedule::Schedule},
@@ -22,9 +25,6 @@ use miway_backend::{
     },
     services::{live_feed::LiveFeed, schedule_store::ScheduleStore},
 };
-use prost::Message;
-use serde_json::{Value, json};
-use tower::ServiceExt;
 
 const LIMITS: FreshnessLimits = FreshnessLimits {
     live: Duration::seconds(90),

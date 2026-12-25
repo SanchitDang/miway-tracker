@@ -51,6 +51,6 @@ cargo test
 ## Docker
 
 ```bash
-docker build -t miway-backend .
-docker run --rm -p 8787:8787 miway-backend
+docker build -t whereismybus-backend .
+docker run --rm -p 8787:8787 whereismybus-backend
 ```

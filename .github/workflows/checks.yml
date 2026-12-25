@@ -71,12 +71,12 @@ jobs:
         with:
           context: backend
           load: true
-          tags: miway-backend:check
+          tags: whereismybus-backend:check
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Start the image and check that it answers
         run: |
-          docker run --detach --name backend --env PORT=10000 --publish 10000:10000 miway-backend:check
+          docker run --detach --name backend --env PORT=10000 --publish 10000:10000 whereismybus-backend:check
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
             http://localhost:10000/api/health/live
           docker stop backend
