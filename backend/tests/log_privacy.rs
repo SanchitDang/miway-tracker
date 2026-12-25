@@ -1,0 +1,53 @@
+//! In its own file, and so its own process, because it captures all logging.
+
+use std::{
+    io::{self, Write},
+    sync::{Arc, Mutex},
+};
+
+use axum::{body::Body, http::Request};
+use miway_backend::{api, config::Config};
+use tower::ServiceExt;
+
+/// `Arc` shares one buffer between the logger and the test, and `Mutex` allows
+/// only one of them to use it at a time.
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn logs_the_route_but_not_the_requested_url() {
+    let captured = Captured::default();
+    let writer = captured.clone();
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .init();
+
+    let config = Config {
+        port: 0,
+        allowed_origins: vec![],
+    };
+    for uri in [
+        "/api/health/live?from=secret-stop",
+        "/api/unknown/secret-stop",
+    ] {
+        let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        api::router(&config).oneshot(request).await.unwrap();
+    }
+
+    let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("/api/health/live"), "{logs}");
+    assert!(logs.contains("unmatched"), "{logs}");
+    assert!(!logs.contains("secret-stop"), "{logs}");
+}

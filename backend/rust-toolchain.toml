@@ -1,0 +1,4 @@
+# Keep in step with the image in Dockerfile.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

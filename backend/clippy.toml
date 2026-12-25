@@ -1,0 +1,3 @@
+# A failed unwrap is a clear test failure, so allow it there only.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
