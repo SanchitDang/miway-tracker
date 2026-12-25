@@ -1,0 +1,20 @@
+# Tells Render how to run the backend. It is read when you create a Blueprint
+# from this repository, and again whenever this file changes on `main`.
+services:
+  - type: web
+    name: miway-route90-api
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    # Paths are inside this folder, and only changes in it cause a deploy.
+    rootDir: backend
+    # `main` only accepts pull requests whose checks have passed.
+    autoDeployTrigger: commit
+    # Not /api/health: a MiWay outage must not make Render restart the server.
+    healthCheckPath: /api/health/live
+    envVars:
+      # The frontend's address. Not secret, but only known after it is created,
+      # so Render asks for it.
+      - key: ALLOWED_ORIGINS
+        sync: false

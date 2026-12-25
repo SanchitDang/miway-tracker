@@ -2,16 +2,17 @@
 
 A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
-> **Status:** early development. The architecture is settled and the application code comes next. See [the phases](docs/PHASES.md) for progress.
+> **Status:** early development. The live map, departures and journeys between saved places work locally. It is ready to deploy. See [the phases](docs/PHASES.md) for progress.
 
-## Planned features
+## Features
 
 - Live map of Route 90 buses, with stale positions clearly marked
 - Route lines and stops for both branches
 - Upcoming departures based on the actual service calendar
 - Journeys across Meadowvale Town Centre that show when you can stay on the same bus
 - Arrival estimates, always shown beside the scheduled time
-- Installable on a phone, with saved places kept on the device
+- Saved places, kept only on the device
+- Can be added to a phone's Home Screen, where it opens without a connection
 
 ## Stack
 
@@ -31,11 +32,30 @@ frontend/   React app
 docs/       Architecture, domain rules, conventions and progress
 ```
 
-The two applications build and deploy independently. Steps for running them locally will be added with the code.
+The two applications build and deploy independently.
+
+## Run locally
+
+You need [Rust](https://rustup.rs) and Node.js 24 or newer. In one terminal:
+
+```bash
+cd backend
+cargo run
+```
+
+In another:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. See the [backend](backend/README.md) and [frontend](frontend/README.md) guides for more.
 
 ## Development and releases
 
-Development happens on `dev`, and `main` holds released code. Once hosting is connected, merging `dev` into `main` will deploy the backend to Render and the frontend to Vercel automatically. See [branches and deployment](docs/ARCHITECTURE.md#branches-and-deployment).
+Development happens on `dev`, and `main` holds released code. Once hosting is connected, merging `dev` into `main` deploys the backend to Render and the frontend to Vercel automatically. See the [deployment guide](docs/DEPLOYMENT.md).
 
 ## Documentation
 
@@ -43,7 +63,8 @@ Development happens on `dev`, and `main` holds released code. Once hosting is co
 - [Architecture](docs/ARCHITECTURE.md)
 - [Route 90 domain rules](docs/DOMAIN.md)
 - [Conventions](docs/CONVENTIONS.md)
+- [Deployment](docs/DEPLOYMENT.md)
 
 ## Data and disclaimer
 
-Transit data comes from [MiWay's developer downloads](https://www.mississauga.ca/miway-transit/developer-download/). This is an unofficial hobby project, not affiliated with or endorsed by MiWay or the City of Mississauga. Check official sources before relying on a departure.
+Transit data comes from [MiWay's developer downloads](https://www.mississauga.ca/miway-transit/developer-download/), under the City of Mississauga's [terms of use](https://www.mississauga.ca/file/COM/CityOfMississaugaTermsOfUse.pdf). These also apply to anyone who uses the schedule data in this repository. This is an unofficial hobby project, not affiliated with or endorsed by MiWay or the City of Mississauga. Check official sources before relying on a departure.

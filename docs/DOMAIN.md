@@ -53,6 +53,8 @@ Of 62 consecutive pairs on a weekday, 60 change branch and two are Terragar to T
 
 The loops pass close to themselves, so the nearest point on the line can be on the wrong pass. Match stops in order along the shape. Match a bus using its previous progress.
 
+MiWay can give a bus its next trip while it is still driving to the platform. It then appears to be up to a few hundred metres into that trip, minutes before it leaves.
+
 `shape_dist_traveled` is filled in for shapes but blank for stop times, so stop distances must be calculated.
 
 ## Live feeds
@@ -63,5 +65,7 @@ The loops pass close to themselves, so the nearest point on the line can be on t
 | Vehicle positions | https://www.miapp.ca/GTFS_RT/Vehicle/VehiclePositions.pb |
 | Trip updates | https://www.miapp.ca/GTFS_RT/TripUpdate/TripUpdates.pb |
 
-- Speed is often missing. Missing means unknown, not stopped.
+- Speed is often missing. Missing means unknown, not stopped. In a short recording of the whole fleet, about a quarter of buses without a speed had moved at least 25 m since their previous report, so movement is worked out from the last two reports.
+- Trip updates keep served stops for a while, with times in the past. A bus waiting at a stop keeps getting a new time just after its latest report.
+- To decide whether a bus has left, compare the predicted time with the bus's latest report, not with the clock. Treat it as gone when the time is more than a minute earlier, or five minutes if the bus was last seen at the stop.
 - Trip IDs may be missing or absent from the loaded schedule. One bad vehicle must not break the response.
