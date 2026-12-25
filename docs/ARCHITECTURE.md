@@ -48,6 +48,7 @@ frontend/src/
 - Data refreshes 15 seconds after each answer, pauses in the background and catches up on return.
 - The app ages positions itself, using the limits sent by the API. A phone that loses its connection therefore marks buses stale and then removes them.
 - Every stop can also be reached through a list, so the map is never the only way.
+- A small service worker, `public/sw.js`, lets the installed app open without a connection. It keeps only the app's own files, never bus data or map tiles.
 - During development, Vite forwards `/api` to the backend. In production, `VITE_API_URL` holds the backend's address.
 
 ## Static data
@@ -147,10 +148,12 @@ work --> dev --> pull request --> main --> Render (backend)
 - **Compatibility:** the two hosts finish at different times, so an API change must keep working with the previous frontend.
 - **Rollback:** redeploy the previous version from the host's dashboard, then revert the change through `dev`.
 
-This is the target setup. [PHASES.md](PHASES.md) shows which parts exist.
+The [deployment guide](DEPLOYMENT.md) has the steps. [PHASES.md](PHASES.md) shows which are done.
 
 ## Privacy and security
 
 - Saved places live only in the browser. The API receives stop IDs, never labels such as "Home", and query strings are not logged.
 - No secrets are needed today. Any future secret belongs in the host's environment settings.
+- The app talks to the backend directly, not through Vercel, so one host fewer sees the stop IDs.
+- `frontend/vercel.json` sets a content security policy: scripts only from the app itself, and connections only to Render and the map.
 - CORS allows only configured origins, and no public endpoint can force a schedule download.

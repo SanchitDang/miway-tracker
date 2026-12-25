@@ -12,5 +12,11 @@ export default defineConfig(
     languageOptions: { parserOptions: { projectService: true } },
     rules: { '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }] },
   },
+  {
+    files: ['public/sw.js'],
+    languageOptions: {
+      globals: { caches: 'readonly', fetch: 'readonly', self: 'readonly', URL: 'readonly' },
+    },
+  },
   reactHooks.configs.flat.recommended,
 );

@@ -18,13 +18,14 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Backend host | Render free tier | Runs a normal long-lived Axum server, so caches and recent bus positions stay in memory |
 | Frontend host | Vercel | Suits a static Vite app |
 | Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
-| Keep-awake | External uptime monitor calling `/api/health` every 12 minutes | Render sleeps after 15 idle minutes. A monitor needs no extra code and can send alerts |
+| Keep-awake | External uptime monitor (UptimeRobot) calling `/api/health` every 5 or 10 minutes | Render sleeps after 15 idle minutes. A monitor needs no extra code and can send alerts |
 | Main ETA source | MiWay TripUpdates | Official per-stop predictions |
 | Frontend data loading | A small polling hook, with no data library | Two kinds of request need only pausing, retrying and refreshing |
 | Has a bus left? | Compare the prediction with the bus's own last report, with a one-minute margin | Recordings showed that comparing with the clock drops buses that are still at the stop |
 | ETA fallback | The bus's place on its route at the scheduled pace, then its previous trip, then schedule only | In a recording of 223 trips this beat every formula that used recent speed |
 | Bus position on the route | Keep every possible place until later reports leave one | The route doubles back beside itself, so the nearest point can be wrong |
 | Saved places | `localStorage`, behind one storage module | Stays on the device. A database can replace it later |
+| Offline use | The app's own files only, never bus data | Old positions must not pass for live ones |
 | Bus changes | Shown and labelled "Change buses" | "Stay onboard" is only for confirmed same-bus trips |
 | Database | None for now | No current need |
 
@@ -85,7 +86,8 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 7: Release
 
-- [ ] PWA support and Add to Home Screen
+- [x] PWA support and Add to Home Screen
+- [x] Hosting settings in the repository, and a [deployment guide](DEPLOYMENT.md)
 - [ ] Connect Render and Vercel to `main`, each limited to its own folder
 - [ ] Release by merging `dev` into `main`, and confirm both deploy automatically
 - [ ] Test a rollback
@@ -94,8 +96,8 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Open items
 
-- [ ] Confirm MiWay's data licence terms before release
-- [ ] Confirm the uptime monitor's free limits
+- [x] Confirm MiWay's data licence terms. Free to use, change and share for any lawful purpose, if everyone who receives the data gets a link to the terms. No City logos or implied endorsement
+- [x] Confirm the uptime monitor's free limits. UptimeRobot checks every 5 minutes at most, with 50 monitors
 - [ ] Repeat the ETA comparison on a normal weekday. The recording was from a quiet evening
 - [ ] Confirm TripUpdates accuracy, and check the "has the bus left?" rule with several Route 90 buses on a normal weekday
 - [ ] Confirm that MiWay's feeds keep updating overnight, now that health checks ignore them outside service hours

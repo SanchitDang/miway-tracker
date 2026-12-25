@@ -18,9 +18,12 @@ import { RouteMap, type SavedStops } from './map/RouteMap';
 import { fetchRoute, fetchTrip, fetchVehicles } from './services/api';
 import type { TripResponse } from './types/api';
 import type { BranchChoice, Selection } from './types/ui';
+import { canInstallOnApple } from './utils/install';
 import { agedVehicles } from './utils/live';
 
 const REFRESH_MS = 15_000;
+/** The City asks everyone who passes on its data to pass on these terms too. */
+const DATA_TERMS_URL = 'https://www.mississauga.ca/file/COM/CityOfMississaugaTermsOfUse.pdf';
 
 export function App() {
   const now = useNow();
@@ -177,7 +180,10 @@ export function App() {
               />
             )}
             <footer>
-              Unofficial. Bus data from MiWay, checked every 15 seconds. Times are estimates.
+              <p>Unofficial. Bus data from MiWay, checked every 15 seconds. Times are estimates.</p>
+              <a href={DATA_TERMS_URL} target="_blank" rel="noreferrer">
+                Terms of use for the City of Mississauga&apos;s data
+              </a>
             </footer>
           </>
         )}
@@ -210,6 +216,12 @@ export function App() {
           Choose your home and gym stops to see your next bus, and whether you can stay onboard at
           Meadowvale. They are saved only on this device.
         </p>
+        {canInstallOnApple() && (
+          <p className="hint">
+            Want this on your Home Screen? Do that first: open the Share menu and choose Add to Home
+            Screen. The installed app can&apos;t see stops saved here.
+          </p>
+        )}
         <button type="button" className="button primary" onClick={edit}>
           Choose stops
         </button>

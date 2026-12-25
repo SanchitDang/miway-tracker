@@ -172,3 +172,13 @@ it('adds and removes a favourite stop', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(page()).not.toContain('Favourite stops');
 });
+
+it('advises installing first only in an iPhone browser tab', async () => {
+  await open();
+  expect(page()).not.toContain('Add to Home Screen');
+  cleanup();
+
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { standalone: false }));
+  await open();
+  expect(page()).toContain('Add to Home Screen');
+});

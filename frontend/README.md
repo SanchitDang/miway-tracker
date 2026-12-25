@@ -16,9 +16,9 @@ Open http://localhost:5173. To try it on a phone, join the same Wi-Fi and open t
 
 ## Settings
 
-| Variable       | Default | Purpose                                                                                         |
-| -------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `VITE_API_URL` | Empty   | The backend's address in production, with no trailing slash. Everyone can see it in the browser |
+| Variable       | Default | Purpose                                                                                                                          |
+| -------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_API_URL` | Empty   | The backend's address in production, with no trailing slash. A Vercel build stops without it. Everyone can see it in the browser |
 
 ## Checks
 
