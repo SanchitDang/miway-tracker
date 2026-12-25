@@ -12,11 +12,11 @@ export interface SavedPlaces {
 
 export const NO_PLACES: SavedPlaces = { home: [], gym: [], favourites: [] };
 
-const KEY = 'route90.places';
+const STORAGE_NAME = 'route90.places';
 
 export function loadPlaces(): SavedPlaces {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_NAME) ?? 'null');
     if (typeof saved !== 'object' || saved === null) return NO_PLACES;
     const { home, gym, favourites } = saved as Record<string, unknown>;
     return { home: stopIds(home), gym: stopIds(gym), favourites: stopIds(favourites) };
@@ -29,7 +29,7 @@ export function loadPlaces(): SavedPlaces {
 /** Returns whether the browser accepted it. */
 export function savePlaces(places: SavedPlaces): boolean {
   try {
-    localStorage.setItem(KEY, JSON.stringify(places));
+    localStorage.setItem(STORAGE_NAME, JSON.stringify(places));
     return true;
   } catch {
     return false;
