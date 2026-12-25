@@ -12,7 +12,7 @@ Each site needs the other's address, so do these in order.
 
 1. **Merge** the pull request from `dev` to `main`, using "Create a merge commit".
 2. **Backend.** In the [Render dashboard](https://dashboard.render.com), sign in with GitHub and give Render access to this repository only. Choose **New > Blueprint** and pick the repository. When asked for `ALLOWED_ORIGINS`, enter `https://example.com` for now. The first build takes several minutes.
-3. Open the service and copy its address, such as `https://miway-route90-api.onrender.com`. Adding `/api/health/live` to it should show `{"status":"ok"}`.
+3. Open the service and copy its address, such as `https://whereismybus.onrender.com`. Adding `/api/health/live` to it should show `{"status":"ok"}`.
 4. **Frontend.** In [Vercel](https://vercel.com/new), sign in with GitHub, give it access to this repository only, and import it. Set **Root Directory** to `frontend`. Add an environment variable `VITE_API_URL` with the address from step 3, with no slash at the end. Deploy.
 5. Copy the frontend's main address from its project page, not the longer address of a single deployment.
 6. **Connect them.** In Render, open the service's **Environment** page and set `ALLOWED_ORIGINS` to the address from step 5, with no slash at the end. Save and redeploy.

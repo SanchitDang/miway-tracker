@@ -6,13 +6,13 @@ use std::{
 };
 
 use axum::{body::Body, http::Request};
-use miway_backend::{
+use tower::ServiceExt;
+use whereismybus_backend::{
     api::{self, AppState},
     config::Config,
     domain::live::FreshnessLimits,
     services::{live_feed::LiveFeed, schedule_store::ScheduleStore},
 };
-use tower::ServiceExt;
 
 /// `Arc` shares one buffer between the logger and the test, and `Mutex` allows
 /// only one of them to use it at a time.

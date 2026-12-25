@@ -7,7 +7,9 @@ use std::{
 };
 
 use chrono::Utc;
-use miway_backend::{
+use tokio::{net::TcpListener, signal};
+use tracing_subscriber::EnvFilter;
+use whereismybus_backend::{
     api::{self, AppState},
     config::Config,
     services::{
@@ -16,8 +18,6 @@ use miway_backend::{
         static_feed_client::{MIWAY_STATIC_URL, StaticFeedClient},
     },
 };
-use tokio::{net::TcpListener, signal};
-use tracing_subscriber::EnvFilter;
 
 // `async fn` only describes work; something has to run it. This macro starts
 // Tokio, the runtime that plays the role of Node's event loop, but across
