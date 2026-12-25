@@ -2,7 +2,7 @@
 
 This is the project's record of what is decided, done and next. Tick an item only when it is on `dev` and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
 
-**Current phase:** 5, Frontend
+**Current phase:** 6, Journeys and ETAs
 
 ## Decisions
 
@@ -20,6 +20,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
 | Keep-awake | External uptime monitor calling `/api/health` every 12 minutes | Render sleeps after 15 idle minutes. A monitor needs no extra code and can send alerts |
 | Main ETA source | MiWay TripUpdates | Official per-stop predictions |
+| Frontend data loading | A small polling hook, with no data library | Two kinds of request need only pausing, retrying and refreshing |
 | Has a bus left? | Compare the prediction with the bus's own last report, with a one-minute margin | Recordings showed that comparing with the clock drops buses that are still at the stop |
 | ETA fallback | Distance along the route shape, then schedule only | Never invent an estimate |
 | Saved places | `localStorage`, behind one storage module | Stays on the device. A database can replace it later |
@@ -65,11 +66,11 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 5: Frontend
 
-- [ ] Vite, React and TypeScript project, carrying over the working UI
-- [ ] Map with route lines, stops, buses and legend
-- [ ] Bus and stop details, departures and navigation links
-- [ ] Loading, empty, stale, no-service and error states
-- [ ] Add frontend checks to GitHub Actions
+- [x] Vite, React and TypeScript project, carrying over the working UI
+- [x] Map with route lines, stops, buses and legend
+- [x] Bus and stop details, departures and navigation links
+- [x] Loading, empty, stale, no-service and error states
+- [x] Add frontend checks to GitHub Actions
 
 ## Phase 6: Journeys and ETAs
 
@@ -77,8 +78,9 @@ This is the project's record of what is decided, done and next. Tick an item onl
 - [ ] Journeys between saved places, including "Change buses"
 - [ ] Match stops and buses to route shapes in order
 - [ ] ETA from TripUpdates, with distance and schedule fallbacks
-- [ ] Early, late and already-passed handling
+- [ ] Early, late and already-passed handling, using the bus's progress along its route
 - [ ] Journey cards, first-launch setup and favourites
+- [ ] Highlight saved stops on the map
 
 ## Phase 7: Release
 

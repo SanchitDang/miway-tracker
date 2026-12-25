@@ -1,0 +1,450 @@
+:root {
+  --navy: #102a43;
+  --terragar: #087f5b;
+  --copenhagen: #2563eb;
+  --amber: #9a4a00;
+  --amber-wash: #fff3e0;
+  --muted: #52606d;
+  --line: #d3dce4;
+  --wash: #eef2f5;
+  --branch: var(--muted);
+
+  font-family: 'Overpass Variable', system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: var(--navy);
+  background: white;
+}
+
+[data-branch='terragar'] {
+  --branch: var(--terragar);
+}
+[data-branch='copenhagen'] {
+  --branch: var(--copenhagen);
+}
+[data-branch='all'] {
+  --branch: var(--navy);
+}
+
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+}
+ul {
+  padding: 0;
+  list-style: none;
+}
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #f5a524;
+  outline-offset: 2px;
+}
+h2:focus {
+  outline: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The map stays in view while the panel scrolls. */
+.app {
+  display: grid;
+  grid-template: auto 42dvh minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
+  background: var(--navy);
+  color: white;
+}
+.route-number {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.header-text {
+  flex: 1;
+  min-width: 0;
+}
+.header h1 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.header p {
+  display: inline-block;
+  margin-right: 0.75rem;
+  font-size: 0.875rem;
+}
+.checked-at {
+  color: #c5d2de;
+}
+.feed-status::before {
+  content: '';
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.375rem;
+  border-radius: 50%;
+  background: #9fb3c8;
+}
+.feed-status[data-tone='good']::before {
+  background: #3ddc97;
+}
+.feed-status[data-tone='late']::before {
+  background: #f5a524;
+}
+.feed-status[data-tone='bad']::before {
+  background: #ff7b72;
+}
+.refresh {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: #1f4263;
+}
+.refresh svg {
+  width: 1.375rem;
+  fill: none;
+  stroke: white;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.refresh[data-loading='true'] svg {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.map-area {
+  position: relative;
+  isolation: isolate;
+}
+.map {
+  height: 100%;
+  background: var(--wash);
+}
+.leaflet-container {
+  font: inherit;
+}
+.leaflet-bar a,
+.leaflet-touch .leaflet-bar a {
+  width: 2.75rem;
+  height: 2.75rem;
+  line-height: 2.75rem;
+}
+/* Touch screens zoom with two fingers, and the buttons would cover the route. */
+@media (pointer: coarse) {
+  .leaflet-control-zoom {
+    display: none;
+  }
+}
+.map-label {
+  padding: 0.25rem 0.375rem 0.0625rem;
+  border: 0;
+  background: var(--navy);
+  color: white;
+  font-weight: 700;
+}
+.map-label::before {
+  display: none;
+}
+
+.bus-marker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3125rem 0.5rem 0.1875rem;
+  border: 2px solid white;
+  border-radius: 0.375rem;
+  background: var(--branch);
+  color: white;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  box-shadow: 0 1px 5px rgb(16 42 67 / 50%);
+}
+.bus-marker[data-selected='true'] {
+  outline: 3px solid var(--navy);
+}
+.bus-marker:not([data-freshness='live']) {
+  border: 2px dashed var(--amber);
+  background: white;
+  color: var(--amber);
+}
+.bus-marker-arrow {
+  width: 0.625rem;
+  height: 0.75rem;
+  background: currentcolor;
+  clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%);
+}
+.bus-marker-stopped {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentcolor;
+}
+
+.branch-filter {
+  position: absolute;
+  z-index: 1000;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  border-radius: 0.5rem;
+  background: white;
+  box-shadow: 0 1px 5px rgb(16 42 67 / 35%);
+}
+.branch-filter button {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  font-weight: 600;
+}
+.branch-filter button::after {
+  content: '';
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--branch);
+}
+.branch-filter [data-branch='all']::after {
+  background: linear-gradient(90deg, var(--terragar) 50%, var(--copenhagen) 50%);
+}
+.branch-filter [aria-pressed='true'] {
+  background: var(--navy);
+  color: white;
+}
+.branch-filter [aria-pressed='true']::after {
+  background: white;
+}
+
+.panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+}
+.panel section + section,
+.stop-picker {
+  margin-top: 1.5rem;
+}
+.panel h2 {
+  font-size: 1.1875rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+.panel-heading p {
+  margin-top: 0.125rem;
+  color: var(--muted);
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--line);
+}
+.row {
+  display: grid;
+  grid-template-columns: 5.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 4rem;
+  padding: 0.625rem 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.row-lead {
+  color: var(--branch);
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+button.row .row-lead {
+  font-size: 1.625rem;
+}
+.row-lead small {
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+.row-lead.clock {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+.row-lead.canceled {
+  color: var(--amber);
+  font-size: 1.125rem;
+  letter-spacing: 0;
+}
+.row-text {
+  display: grid;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.row-text strong {
+  color: var(--navy);
+  font-size: 1.0625rem;
+}
+.row-text .late,
+.late {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  font-weight: 600;
+}
+
+.warning {
+  margin: 0.5rem 0;
+  padding: 0.625rem 0.75rem;
+  border-left: 4px solid #f5a524;
+  background: var(--amber-wash);
+  color: var(--amber);
+}
+.notice {
+  padding: 0.75rem 0;
+  color: var(--muted);
+}
+.notice-title {
+  color: var(--navy);
+  font-weight: 700;
+}
+.notice .button {
+  margin-top: 0.75rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  /* Overpass sits high in its line, so the top gets a little more. */
+  padding: 0.5rem 1rem 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--navy);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+.button.primary {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: white;
+}
+.map-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.map-links .button {
+  flex: 1 1 auto;
+  padding-inline: 0.75rem;
+}
+
+.stop-picker {
+  display: block;
+  font-weight: 700;
+}
+.stop-picker select {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.375rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  background: white;
+  font-weight: 400;
+}
+footer {
+  margin-top: 1.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+@media (min-width: 52rem) {
+  .app {
+    grid-template: auto minmax(0, 1fr) / 24rem minmax(0, 1fr);
+  }
+  .header {
+    grid-column: 1 / -1;
+  }
+  .map-area {
+    grid-area: 2 / 2;
+  }
+  .panel {
+    grid-area: 2 / 1;
+  }
+}
+
+/* A phone on its side has room for the panel only beside the map. */
+@media (max-height: 30rem) and (min-width: 36rem) and (max-width: 51.99rem) {
+  .app {
+    grid-template: auto minmax(0, 1fr) / 1fr 1fr;
+  }
+  .header {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh[data-loading='true'] svg {
+    animation: none;
+    opacity: 0.5;
+  }
+}

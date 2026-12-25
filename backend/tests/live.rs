@@ -204,6 +204,8 @@ async fn describes_live_buses_and_hides_expired_ones() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["feedStatus"], "ok");
     assert_eq!(body["expiredCount"], 1);
+    assert_eq!(body["staleAfterSeconds"], 90);
+    assert_eq!(body["expiresAfterSeconds"], 300);
 
     let [live, stale, new_trip] = &body["vehicles"].as_array().unwrap()[..] else {
         panic!("{body}");

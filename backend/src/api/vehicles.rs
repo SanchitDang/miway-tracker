@@ -21,6 +21,9 @@ use crate::{
 pub struct VehiclesResponse {
     feed_status: FeedStatus,
     feed_published_at: Option<DateTime<Utc>>,
+    /// Lets the app age positions itself while it is offline.
+    stale_after_seconds: i64,
+    expires_after_seconds: i64,
     /// Buses left out because their last report is too old.
     expired_count: usize,
     vehicles: Vec<VehicleResponse>,
@@ -86,6 +89,8 @@ pub async fn vehicles(State(state): State<AppState>) -> Result<Cached<VehiclesRe
     let body = VehiclesResponse {
         feed_status,
         feed_published_at: snapshot.vehicles_published_at(),
+        stale_after_seconds: state.freshness.live.num_seconds(),
+        expires_after_seconds: state.freshness.stale.num_seconds(),
         expired_count,
         vehicles,
     };

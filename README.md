@@ -2,7 +2,7 @@
 
 A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
-> **Status:** early development. The API serves the Route 90 schedule and live buses, and the frontend comes next. See [the phases](docs/PHASES.md) for progress.
+> **Status:** early development. The live map and departures work locally. Journeys between saved places come next, and nothing is deployed yet. See [the phases](docs/PHASES.md) for progress.
 
 ## Planned features
 
@@ -31,7 +31,26 @@ frontend/   React app
 docs/       Architecture, domain rules, conventions and progress
 ```
 
-The two applications build and deploy independently. To run the API locally, see the [backend guide](backend/README.md). The frontend has not been started.
+The two applications build and deploy independently.
+
+## Run locally
+
+You need [Rust](https://rustup.rs) and Node.js 24 or newer. In one terminal:
+
+```bash
+cd backend
+cargo run
+```
+
+In another:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173. See the [backend](backend/README.md) and [frontend](frontend/README.md) guides for more.
 
 ## Development and releases
 

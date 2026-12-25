@@ -168,6 +168,7 @@ async fn route_lists_stops_and_shapes_by_branch() {
     let body = get_json(thursday_noon, "/api/v1/routes/90").await;
     assert_eq!(body["shortName"], "90");
     assert_eq!(body["scheduleValidTo"], "2026-12-31");
+    assert_eq!(body["terminalStopId"], "A");
     assert_eq!(
         body["stops"][0],
         json!({ "id": "A", "name": "Stop A", "latitude": 43.5, "longitude": -79.7,

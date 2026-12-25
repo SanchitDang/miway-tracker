@@ -31,6 +31,25 @@ backend/
 
 `domain` depends on no other module. Handlers stay thin: read the request, call a service, return a response.
 
+## Frontend layout
+
+```text
+frontend/src/
+├── App.tsx       page layout and selection
+├── components/   shared pieces, such as the header and notices
+├── features/     buses and stops
+├── hooks/        polling and the clock
+├── map/          Leaflet map and markers
+├── services/     API calls
+├── types/        API response types
+└── utils/        time, freshness and links
+```
+
+- Data refreshes 15 seconds after each answer, pauses in the background and catches up on return.
+- The app ages positions itself, using the limits sent by the API. A phone that loses its connection therefore marks buses stale and then removes them.
+- Every stop can also be reached through a list, so the map is never the only way.
+- During development, Vite forwards `/api` to the backend. In production, `VITE_API_URL` holds the backend's address.
+
 ## Static data
 
 - The full schedule is about 98 MB unzipped, while Route 90 needs about 4,600 stop times. A small extract, `backend/data/route90.json`, is built into the server, so start-up doesn't depend on MiWay.

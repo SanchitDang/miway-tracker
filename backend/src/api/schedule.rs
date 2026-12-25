@@ -38,6 +38,8 @@ pub struct RouteResponse {
     long_name: String,
     schedule_valid_from: NaiveDate,
     schedule_valid_to: NaiveDate,
+    /// Meadowvale Town Centre, where both loops begin.
+    terminal_stop_id: Option<StopId>,
     stops: Vec<RouteStop>,
     shapes: Vec<RouteShape>,
 }
@@ -101,6 +103,7 @@ pub async fn route(State(state): State<AppState>) -> Cached<RouteResponse> {
         long_name: data.route.long_name.clone(),
         schedule_valid_from: data.calendar.valid_from,
         schedule_valid_to: data.calendar.valid_to,
+        terminal_stop_id: schedule.terminal().map(|stop| stop.id.clone()),
         stops: data
             .stops
             .iter()
