@@ -259,8 +259,16 @@ h2:focus {
   padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
 }
 .panel section + section,
-.stop-picker {
+.panel > .stop-select {
   margin-top: 1.5rem;
+}
+.panel h3 {
+  margin: 1rem 0 0;
+  font-size: 1rem;
+}
+.hint {
+  margin: 0.375rem 0 0.75rem;
+  color: var(--muted);
 }
 .panel h2 {
   font-size: 1.1875rem;
@@ -386,6 +394,7 @@ button.row .row-lead {
   background: var(--navy);
   color: white;
 }
+.actions,
 .map-links {
   display: flex;
   flex-wrap: wrap;
@@ -397,11 +406,11 @@ button.row .row-lead {
   padding-inline: 0.75rem;
 }
 
-.stop-picker {
+.stop-select {
   display: block;
   font-weight: 700;
 }
-.stop-picker select {
+.stop-select select {
   width: 100%;
   min-height: 3rem;
   margin-top: 0.375rem;
@@ -410,6 +419,153 @@ button.row .row-lead {
   border-radius: 0.5rem;
   background: white;
   font-weight: 400;
+}
+fieldset {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+fieldset .hint {
+  margin: 0.5rem 0 0;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+}
+.check input {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--navy);
+}
+.favourite {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* The two countdowns are what most visits are for. */
+.trip-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.trip-card {
+  display: grid;
+  gap: 0.5rem;
+  align-content: space-between;
+  min-height: 5.5rem;
+  padding: 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.75rem;
+  background: white;
+  font-weight: 700;
+  text-align: left;
+}
+.trip-card .row-lead {
+  color: inherit;
+}
+.trip-card[aria-pressed='true'] {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: white;
+}
+
+/* A line in each branch's colour joins the steps, as on a route map. */
+.timeline {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.75rem minmax(0, 1fr);
+  gap: 2rem;
+  padding-bottom: 1.25rem;
+}
+.timeline li::before {
+  content: '';
+  position: absolute;
+  top: 0.25rem;
+  left: 5.375rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 3px solid var(--navy);
+  border-radius: 50%;
+  background: white;
+  z-index: 1;
+}
+.timeline li[data-branch]::after {
+  content: '';
+  position: absolute;
+  top: 0.75rem;
+  bottom: -0.5rem;
+  left: 5.6875rem;
+  width: 0.25rem;
+  background: var(--branch);
+}
+.timeline li:last-child {
+  padding-bottom: 0;
+}
+.timeline time {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.step-text {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.step-text .link {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.2em;
+}
+/* Easier to tap than the text alone. */
+.step-text .link::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem 0;
+}
+.step-text .late {
+  white-space: nowrap;
+}
+.step-text .button {
+  margin-top: 0.25rem;
+}
+.headsign {
+  color: var(--branch);
+  font-weight: 700;
+}
+.transfer {
+  padding: 0.375rem 0.625rem 0.25rem;
+  border: 2px solid var(--navy);
+  border-radius: 0.5rem;
+  color: var(--navy);
+  font-size: 1.0625rem;
+}
+.transfer[data-stay='true'] {
+  background: var(--navy);
+  color: white;
 }
 footer {
   margin-top: 1.5rem;

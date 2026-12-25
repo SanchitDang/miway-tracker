@@ -42,7 +42,8 @@ fn thursday_night() -> DateTime<Utc> {
 fn schedule() -> Schedule {
     let stop =
         |id: &str| json!({ "id": id, "name": format!("Stop {id}"), "position": [43.5, -79.7] });
-    // Times are in seconds: 7:00, 13:00 and 14:00 from the start.
+    // Times are in seconds: 7:00, 13:00 and 13:20 from the start. One
+    // bus runs the last two.
     let trip = |id: &str, headsign: &str, branch: &str, start: u32| {
         let call = |stop: &str, sequence: u32, can_board: bool| {
             let time = start + sequence * 600;
@@ -51,25 +52,27 @@ fn schedule() -> Schedule {
         };
         json!({
             "id": id, "service_id": "wk", "headsign": headsign, "branch": branch,
-            "block_id": "b1", "shape_id": "s1",
+            "block_id": if id == "t1" { "b1" } else { "b2" }, "shape_id": "s1",
             "stop_times": [call("A", 0, true), call("B", 1, true), call("C", 2, false)]
         })
     };
-    let data = json!({
+    let mut data = json!({
         "etag": null,
         "route": { "id": "90", "short_name": "90", "long_name": "Loop" },
         "calendar": {
             "valid_from": "2026-12-21", "valid_to": "2026-12-31",
             "services": { "wk": ["2026-12-24", "2026-12-28"] }
         },
-        "stops": [stop("A"), stop("B"), stop("C")],
+        "stops": [stop("A"), stop("B"), stop("C"), stop("E")],
         "shapes": { "s1": [[43.5, -79.7], [43.6, -79.8]] },
         "trips": [
             trip("t1", "90 W Terragar", "terragar", 25_200),
             trip("t2", "90 W Terragar", "terragar", 46_800),
-            trip("t3", "90 E Copenhagen", "copenhagen", 50_400),
+            trip("t3", "90 E Copenhagen", "copenhagen", 48_000),
         ]
     });
+    // The Copenhagen branch has its own stop.
+    data["trips"][2]["stop_times"][1]["stop_id"] = json!("E");
     Schedule::new(serde_json::from_value(data).unwrap()).unwrap()
 }
 
@@ -189,7 +192,8 @@ async fn departures_default_to_what_is_still_to_come_today() {
         json!({ "tripId": "t2", "headsign": "90 W Terragar", "branch": "terragar",
                 "serviceDate": "2026-12-24",
                 "scheduledDeparture": "2026-12-24T13:00:00-05:00",
-                "predictedDeparture": null, "status": "scheduled", "vehicle": null })
+                "predictedDeparture": null, "estimateSource": null,
+                "status": "scheduled", "vehicle": null })
     );
 }
 
@@ -240,6 +244,71 @@ async fn a_trip_shows_its_times_on_the_next_date_it_runs() {
 }
 
 #[tokio::test]
+async fn a_trip_names_the_same_buses_other_trips() {
+    let body = get_json(thursday_noon, "/api/v1/trips/t2").await;
+    assert_eq!(body["previousTrip"], Value::Null);
+    assert_eq!(
+        body["nextTrip"],
+        json!({ "id": "t3", "headsign": "90 E Copenhagen", "branch": "copenhagen",
+                "scheduledDeparture": "2026-12-24T13:20:00-05:00", "stayOnboard": true })
+    );
+    let body = get_json(thursday_noon, "/api/v1/trips/t3").await;
+    assert_eq!(body["previousTrip"]["id"], "t2");
+    assert_eq!(body["previousTrip"]["stayOnboard"], true);
+    assert_eq!(body["nextTrip"], Value::Null);
+}
+
+#[tokio::test]
+async fn journeys_stay_onboard_at_meadowvale() {
+    let body = get_json(thursday_noon, "/api/v1/journeys?from=B&to=E").await;
+    assert_eq!(body["serviceStatus"], "scheduled");
+    assert_eq!(body["predictionsStatus"], "unavailable");
+    assert_eq!(body["canceledDepartures"], json!([]));
+    let [journey] = &body["journeys"].as_array().unwrap()[..] else {
+        panic!("{body}");
+    };
+    assert_eq!(journey["transfer"], "stay_onboard");
+    let calls: Vec<_> = journey["rides"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|ride| [&ride["board"], &ride["alight"]])
+        .map(|call| json!([call["stop"]["id"], call["scheduledTime"], call["status"]]))
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            json!(["B", "2026-12-24T13:10:00-05:00", "scheduled"]),
+            json!(["C", "2026-12-24T13:20:00-05:00", "scheduled"]),
+            json!(["A", "2026-12-24T13:20:00-05:00", "scheduled"]),
+            json!(["E", "2026-12-24T13:30:00-05:00", "scheduled"]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn journeys_treat_meadowvale_as_one_place() {
+    // A is where buses leave, and C is where they arrive.
+    for path in ["from=B&to=A", "from=C&to=B"] {
+        let body = get_json(thursday_noon, &format!("/api/v1/journeys?{path}")).await;
+        assert_eq!(body["journeys"][0]["transfer"], "none", "{path}");
+    }
+}
+
+#[tokio::test]
+async fn journeys_explain_why_there_are_none() {
+    for (now, status) in [
+        (holiday as fn() -> _, "no_service"),
+        (thursday_night, "ended"),
+    ] {
+        let body = get_json(now, "/api/v1/journeys?from=B&to=E").await;
+        assert_eq!(body["serviceStatus"], status);
+        assert_eq!(body["nextServiceDate"], "2026-12-28");
+        assert_eq!(body["journeys"], json!([]));
+    }
+}
+
+#[tokio::test]
 async fn bad_requests_get_a_clear_error() {
     let stop = "/api/v1/stops/A/departures";
     for (path, status, code) in [
@@ -249,6 +318,16 @@ async fn bad_requests_get_a_clear_error() {
         (&format!("{stop}?limit=0"), 400, "INVALID_QUERY"),
         (&format!("{stop}?limit=201"), 400, "INVALID_QUERY"),
         (&format!("{stop}?limit=-1"), 400, "INVALID_QUERY"),
+        ("/api/v1/journeys", 400, "INVALID_QUERY"),
+        ("/api/v1/journeys?from=&to=E", 400, "INVALID_QUERY"),
+        ("/api/v1/journeys?from=B&to=B,E", 400, "INVALID_QUERY"),
+        ("/api/v1/journeys?from=A&to=C", 400, "INVALID_QUERY"),
+        (
+            "/api/v1/journeys?from=B&to=E,E,E,E,E,E,E",
+            400,
+            "INVALID_QUERY",
+        ),
+        ("/api/v1/journeys?from=B&to=nope", 404, "STOP_NOT_FOUND"),
     ] {
         let response = send("GET", path, FRONTEND).await;
         assert_eq!(response.status(), status, "{path}");

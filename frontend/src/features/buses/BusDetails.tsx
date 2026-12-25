@@ -1,16 +1,25 @@
 import { MapLinks } from '../../components/MapLinks';
 import { PanelHeading } from '../../components/PanelHeading';
-import type { Vehicle } from '../../types/api';
-import { branchNames, busNumber, formatDistance, motionText } from '../../utils/live';
+import type { TripResponse, Vehicle } from '../../types/api';
+import {
+  branchNames,
+  busNumber,
+  formatDistance,
+  motionText,
+  shortHeadsign,
+} from '../../utils/live';
 import { formatAge, formatTime } from '../../utils/time';
 
 interface Props {
   vehicle: Vehicle;
+  /** `null` until it loads, or if the trip is unknown. */
+  trip: TripResponse | null;
   onClose: () => void;
 }
 
-export function BusDetails({ vehicle, onClose }: Props) {
-  const { nearestStop, straightLineMetersToMeadowvale: distance } = vehicle;
+export function BusDetails({ vehicle, trip, onClose }: Props) {
+  const { nearestStop, meadowvaleArrival: arrival } = vehicle;
+  const next = trip?.nextTrip;
   return (
     <section data-branch={vehicle.branch}>
       <PanelHeading
@@ -36,10 +45,24 @@ export function BusDetails({ vehicle, onClose }: Props) {
             </dd>
           </>
         )}
-        {distance !== null && (
+        <Distance vehicle={vehicle} />
+        {arrival && (
           <>
-            <dt>From Meadowvale</dt>
-            <dd>{formatDistance(distance)} in a straight line</dd>
+            <dt>At Meadowvale</dt>
+            <dd>
+              {arrival.estimatedTime === null
+                ? `Scheduled ${formatTime(arrival.scheduledTime)}, no live time`
+                : `Estimated ${formatTime(arrival.estimatedTime)}, scheduled ${formatTime(arrival.scheduledTime)}`}
+            </dd>
+          </>
+        )}
+        {next?.stayOnboard && (
+          <>
+            <dt>After that</dt>
+            <dd>
+              Stay onboard for {shortHeadsign(next.headsign)}, scheduled to leave at{' '}
+              {formatTime(next.scheduledDeparture)}
+            </dd>
           </>
         )}
         <dt>Last report</dt>
@@ -51,5 +74,20 @@ export function BusDetails({ vehicle, onClose }: Props) {
       </dl>
       <MapLinks place={vehicle} />
     </section>
+  );
+}
+
+function Distance({ vehicle }: { vehicle: Vehicle }) {
+  const { routeMetersToMeadowvale: route, straightLineMetersToMeadowvale: straight } = vehicle;
+  if (route === null && straight === null) return null;
+  return (
+    <>
+      <dt>{route === null ? 'From Meadowvale' : 'To Meadowvale'}</dt>
+      <dd>
+        {route === null
+          ? `${formatDistance(straight ?? 0)} in a straight line`
+          : `${formatDistance(route)} along the route`}
+      </dd>
+    </>
   );
 }

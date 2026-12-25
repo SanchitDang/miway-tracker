@@ -58,6 +58,7 @@ async fn logs_the_route_but_not_the_requested_url() {
     for uri in [
         "/api/v1/stops/secret-stop/departures",
         "/api/health/live?from=secret-stop",
+        "/api/v1/journeys?from=secret-stop&to=secret-stop",
         "/api/unknown/secret-stop",
     ] {
         let request = Request::builder().uri(uri).body(Body::empty()).unwrap();

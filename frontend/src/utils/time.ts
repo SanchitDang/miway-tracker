@@ -28,6 +28,19 @@ export const formatDate = (date: string) => longDate.format(new Date(`${date}T00
 export const minutesUntil = (time: string, now: number) =>
   Math.floor((Date.parse(time) - now) / 60_000);
 
+/** Compares the minutes as shown, so a difference always adds up on screen. */
+export function minutesLate(scheduled: string, estimated: string): number {
+  const minute = (time: string) => Math.floor(Date.parse(time) / 60_000);
+  return minute(estimated) - minute(scheduled);
+}
+
+/** "3 min late", "2 min early", or nothing when on time. */
+export function lateness(scheduled: string, estimated: string): string | null {
+  const minutes = minutesLate(scheduled, estimated);
+  if (minutes === 0) return null;
+  return minutes > 0 ? `${minutes} min late` : `${-minutes} min early`;
+}
+
 export function formatAge(seconds: number): string {
   if (seconds < 60) return `${Math.max(0, Math.floor(seconds))} sec ago`;
   return `${Math.floor(seconds / 60)} min ago`;

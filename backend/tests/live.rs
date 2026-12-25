@@ -218,6 +218,12 @@ async fn describes_live_buses_and_hides_expired_ones() {
     assert_eq!(live["motion"], "moving");
     assert_eq!(live["nearestStop"]["id"], "B");
     assert_eq!(live["straightLineMetersToMeadowvale"], 1223);
+    // This schedule has no route lines, so the distance to drive is unknown.
+    assert_eq!(live["routeMetersToMeadowvale"], Value::Null);
+    assert_eq!(
+        live["meadowvaleArrival"],
+        json!({ "scheduledTime": "2026-12-24T12:20:00-05:00", "estimatedTime": null })
+    );
 
     // An old speed says nothing about now.
     assert_eq!(stale["freshness"], "stale");

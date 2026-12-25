@@ -1,4 +1,12 @@
-import type { Departure, DeparturesResponse, RouteResponse, Vehicle } from '../types/api';
+import type {
+  Call,
+  Departure,
+  DeparturesResponse,
+  JourneysResponse,
+  Ride,
+  RouteResponse,
+  Vehicle,
+} from '../types/api';
 
 /** Thursday 24 December 2026, 12:00 in Toronto. */
 export const NOON = Date.parse('2026-12-24T12:00:00-05:00');
@@ -19,6 +27,8 @@ export const vehicle = (changes: Partial<Vehicle> = {}): Vehicle => ({
   ageSeconds: 10,
   nearestStop: { id: '2274', name: 'Copenhagen Rd', meters: 40 },
   straightLineMetersToMeadowvale: 1240,
+  routeMetersToMeadowvale: null,
+  meadowvaleArrival: null,
   ...changes,
 });
 
@@ -38,6 +48,7 @@ export const departure = (changes: Partial<Departure> = {}): Departure => ({
   serviceDate: '2026-12-24',
   scheduledDeparture: '2026-12-24T12:10:00-05:00',
   predictedDeparture: null,
+  estimateSource: null,
   status: 'scheduled',
   vehicle: null,
   ...changes,
@@ -64,6 +75,55 @@ export const route: RouteResponse = {
   stops: [
     { ...stop, branches: ['terragar', 'copenhagen'] },
     { ...stop, id: '2274', name: 'Copenhagen Rd', branches: ['copenhagen'] },
+    { ...stop, id: '4531', name: 'Rosehurst Dr', latitude: 43.57, branches: ['terragar'] },
+    { ...stop, id: '2208', name: 'Canberra Rd', latitude: 43.6, branches: ['copenhagen'] },
+    // Across the street from the one before, about 22 m away.
+    { ...stop, id: '2281', name: 'Canberra Rd', latitude: 43.6002, branches: ['copenhagen'] },
   ],
   shapes: [],
 };
+
+/** A stop at a time today, such as "12:18", with no live time. */
+export const call = (
+  id: string,
+  name: string,
+  clock: string,
+  changes: Partial<Call> = {},
+): Call => ({
+  stop: { ...stop, id, name },
+  scheduledTime: `2026-12-24T${clock}:00-05:00`,
+  estimatedTime: null,
+  estimateSource: null,
+  status: 'scheduled',
+  ...changes,
+});
+
+export const homeRide = (changes: Partial<Ride> = {}): Ride => ({
+  tripId: 't1',
+  headsign: '90 W Terragar To Meadowvale',
+  branch: 'terragar',
+  vehicle: null,
+  board: call('4531', 'Rosehurst Dr', '12:18'),
+  alight: call('6002', 'Drop Off', '12:30'),
+  ...changes,
+});
+
+export const gymRide = (changes: Partial<Ride> = {}): Ride => ({
+  tripId: 't2',
+  headsign: '90 E Copenhagen To Meadowvale',
+  branch: 'copenhagen',
+  vehicle: null,
+  board: call('2244', 'Platform B', '12:35'),
+  alight: call('2208', 'Canberra Rd', '12:44'),
+  ...changes,
+});
+
+export const journeys = (changes: Partial<JourneysResponse> = {}): JourneysResponse => ({
+  date: '2026-12-24',
+  serviceStatus: 'scheduled',
+  nextServiceDate: '2026-12-28',
+  predictionsStatus: 'ok',
+  journeys: [{ transfer: 'stay_onboard', rides: [homeRide(), gymRide()] }],
+  canceledDepartures: [],
+  ...changes,
+});

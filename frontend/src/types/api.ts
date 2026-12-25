@@ -47,6 +47,9 @@ export interface Vehicle {
   ageSeconds: number | null;
   nearestStop: { id: string; name: string; meters: number } | null;
   straightLineMetersToMeadowvale: number | null;
+  /** Left to drive. `null` if the bus's place on its route is not certain. */
+  routeMetersToMeadowvale: number | null;
+  meadowvaleArrival: { scheduledTime: string; estimatedTime: string | null } | null;
 }
 
 export interface VehiclesResponse {
@@ -58,6 +61,16 @@ export interface VehiclesResponse {
   vehicles: Vehicle[];
 }
 
+export type CallStatus = 'scheduled' | 'predicted' | 'due' | 'departed' | 'canceled';
+export type EstimateSource = 'miway' | 'position' | 'previous_trip';
+export type ServiceStatus = 'scheduled' | 'ended' | 'no_service' | 'unknown';
+
+export interface BusSummary {
+  id: string;
+  label: string | null;
+  freshness: Freshness;
+}
+
 export interface Departure {
   tripId: string;
   headsign: string;
@@ -65,20 +78,59 @@ export interface Departure {
   serviceDate: string;
   scheduledDeparture: string;
   predictedDeparture: string | null;
-  status: 'scheduled' | 'predicted' | 'due' | 'departed' | 'canceled';
-  vehicle: { id: string; label: string | null; freshness: Freshness } | null;
+  estimateSource: EstimateSource | null;
+  status: CallStatus;
+  vehicle: BusSummary | null;
 }
 
 export interface DeparturesResponse {
   stop: StopSummary;
   date: string;
-  serviceStatus: 'scheduled' | 'ended' | 'no_service' | 'unknown';
+  serviceStatus: ServiceStatus;
   nextServiceDate: string | null;
   predictionsStatus: FeedStatus | null;
   departures: Departure[];
 }
 
+export interface Call {
+  stop: StopSummary;
+  scheduledTime: string;
+  estimatedTime: string | null;
+  estimateSource: EstimateSource | null;
+  status: CallStatus;
+}
+
+export interface Ride {
+  tripId: string;
+  headsign: string;
+  branch: Branch;
+  vehicle: BusSummary | null;
+  board: Call;
+  alight: Call;
+}
+
+/** One ride, or two that meet at Meadowvale. */
+export type Journey =
+  | { transfer: 'none'; rides: [Ride] }
+  | { transfer: 'stay_onboard' | 'change_buses'; rides: [Ride, Ride] };
+
+export interface JourneysResponse {
+  date: string;
+  serviceStatus: ServiceStatus;
+  nextServiceDate: string | null;
+  predictionsStatus: FeedStatus;
+  journeys: Journey[];
+  canceledDepartures: string[];
+}
+
 export interface TripResponse {
   id: string;
   shapeId: string | null;
+  nextTrip: {
+    headsign: string;
+    branch: Branch;
+    scheduledDeparture: string;
+    /** `false` means not confirmed. */
+    stayOnboard: boolean;
+  } | null;
 }

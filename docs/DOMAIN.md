@@ -53,6 +53,8 @@ Of 62 consecutive pairs on a weekday, 60 change branch and two are Terragar to T
 
 The loops pass close to themselves, so the nearest point on the line can be on the wrong pass. Match stops in order along the shape. Match a bus using its previous progress.
 
+MiWay can give a bus its next trip while it is still driving to the platform. It then appears to be up to a few hundred metres into that trip, minutes before it leaves.
+
 `shape_dist_traveled` is filled in for shapes but blank for stop times, so stop distances must be calculated.
 
 ## Live feeds

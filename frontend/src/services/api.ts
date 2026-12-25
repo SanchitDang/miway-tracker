@@ -1,5 +1,6 @@
 import type {
   DeparturesResponse,
+  JourneysResponse,
   RouteResponse,
   TripResponse,
   VehiclesResponse,
@@ -56,6 +57,11 @@ export const fetchDepartures = (stopId: string, limit: number, signal: AbortSign
     `/api/v1/stops/${encodeURIComponent(stopId)}/departures?limit=${limit}`,
     signal,
   );
+
+export const fetchJourneys = (from: string[], to: string[], signal: AbortSignal) => {
+  const ids = (stops: string[]) => stops.map(encodeURIComponent).join(',');
+  return get<JourneysResponse>(`/api/v1/journeys?from=${ids(from)}&to=${ids(to)}`, signal);
+};
 
 export const fetchTrip = (tripId: string, signal: AbortSignal) =>
   get<TripResponse>(`/api/v1/trips/${encodeURIComponent(tripId)}`, signal);

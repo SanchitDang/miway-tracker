@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { App } from './App';
-import { NOON, departures, route, vehicle, vehicles } from './test/fixtures';
+import { NOON, departures, journeys, route, vehicle, vehicles } from './test/fixtures';
 
 // Leaflet needs a real browser to draw. The map is checked by eye instead.
 vi.mock('./map/RouteMap', () => ({ RouteMap: () => null }));
@@ -10,9 +10,16 @@ vi.mock('./map/RouteMap', () => ({ RouteMap: () => null }));
 let online: boolean;
 let requests: string[];
 let buses = [vehicle()];
+const nextTrip = {
+  headsign: '90 W Terragar To Meadowvale',
+  branch: 'terragar',
+  scheduledDeparture: '2026-12-24T12:35:00-05:00',
+  stayOnboard: true,
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOON });
+  localStorage.clear();
   online = true;
   requests = [];
   buses = [vehicle(), vehicle({ id: '9', label: '2009', branch: 'terragar' })];
@@ -25,7 +32,9 @@ beforeEach(() => {
         ? vehicles(buses)
         : url.includes('/departures')
           ? departures()
-          : { id: 't1', shapeId: 's1' };
+          : url.includes('/journeys')
+            ? journeys()
+            : { id: 't1', shapeId: 's1', nextTrip };
     return Promise.resolve(Response.json(body));
   });
 });
@@ -65,6 +74,8 @@ it('opens a bus, then a stop', async () => {
   fireEvent.click(screen.getByRole('button', { name: /2458/ }));
   expect(screen.getByRole('heading', { name: 'Bus 2458' })).toBe(document.activeElement);
   expect(page()).toContain('1.2 km in a straight line');
+  await pass(0);
+  expect(page()).toContain('Stay onboard for 90W Terragar');
 
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   fireEvent.change(screen.getByRole('combobox'), { target: { value: '2274' } });
@@ -116,4 +127,48 @@ it('pauses in the background and catches up on return', async () => {
   document.dispatchEvent(new Event('visibilitychange'));
   await pass(0);
   expect(vehicleRequests()).toBe(before + 1);
+});
+
+const choose = (label: string, value: string) =>
+  fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value } });
+
+it('sets up both trips on first launch, and keeps them on this device', async () => {
+  await open();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose stops' }));
+  choose('Home stop', '4531');
+  fireEvent.click(screen.getByRole('button', { name: 'Save stops' }));
+  expect(screen.getByRole('alert').textContent).toBe('Choose a stop for both places.');
+
+  // The stop across the street comes along unless it is unticked.
+  choose('Gym stop', '2208');
+  expect(screen.getByRole('checkbox', { name: /2281/ })).toHaveProperty('checked', true);
+  fireEvent.click(screen.getByRole('button', { name: 'Save stops' }));
+  await pass(0);
+
+  expect(screen.getByRole('button', { name: /Home to Gym/ }).textContent).toContain('18 min');
+  expect(page()).toContain('Stay onboard at Meadowvale');
+  const asked = requests.filter((url) => url.includes('/journeys'));
+  expect(asked).toEqual([
+    '/api/v1/journeys?from=4531&to=2208,2281',
+    '/api/v1/journeys?from=2208,2281&to=4531',
+  ]);
+  // Only stop IDs leave the device, never what they mean to someone.
+  expect(asked.join()).not.toMatch(/home|gym/i);
+
+  cleanup();
+  await open();
+  expect(screen.getByRole('button', { name: /Gym to Home/ })).toBeDefined();
+});
+
+it('adds and removes a favourite stop', async () => {
+  await open();
+  choose('Find a stop', '2274');
+  fireEvent.click(screen.getByRole('button', { name: 'Add to favourites' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(page()).toContain('Favourite stops');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Copenhagen Rd' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove from favourites' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(page()).not.toContain('Favourite stops');
 });

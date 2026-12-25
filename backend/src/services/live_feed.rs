@@ -13,7 +13,10 @@ use tokio::sync::Mutex;
 use super::download::{self, DownloadError};
 use crate::{
     domain::{
-        live::{Freshness, FreshnessLimits, Motion, MotionTracker, TripPrediction, VehicleReport},
+        live::{
+            Bus, Freshness, FreshnessLimits, Motion, MotionTracker, TripPrediction, VehicleReport,
+        },
+        progress::ProgressTracker,
         schedule::Schedule,
     },
     gtfs::realtime::{self, Decoded, RealtimeError},
@@ -85,20 +88,28 @@ impl<T> Feed<T> {
     }
 }
 
-/// Both feeds at one moment. Cloning copies two pointers and a short list.
+/// Both feeds at one moment. Cloning copies two pointers and two short lists.
 #[derive(Debug, Clone)]
 pub struct LiveSnapshot {
     vehicles: Feed<VehicleReport>,
+    // One entry for each vehicle, in the same order.
     motions: Vec<Motion>,
+    progress: Vec<Option<f64>>,
     predictions: Feed<TripPrediction>,
 }
 
 impl LiveSnapshot {
-    pub fn vehicles(&self) -> impl Iterator<Item = (&VehicleReport, Motion)> {
+    pub fn buses(&self) -> impl Iterator<Item = Bus<'_>> {
         self.vehicles
             .items()
             .iter()
-            .zip(self.motions.iter().copied())
+            .zip(&self.motions)
+            .zip(&self.progress)
+            .map(|((report, &motion), &progress)| Bus {
+                report,
+                motion,
+                progress,
+            })
     }
 
     pub fn predictions(&self) -> &[TripPrediction] {
@@ -120,7 +131,8 @@ impl LiveSnapshot {
 
 struct Cache {
     checked_at: Option<Instant>,
-    tracker: MotionTracker,
+    motion: MotionTracker,
+    progress: ProgressTracker,
     snapshot: LiveSnapshot,
 }
 
@@ -139,10 +151,12 @@ impl LiveFeed {
             predictions_url: predictions_url.to_owned(),
             cache: Mutex::new(Cache {
                 checked_at: None,
-                tracker: MotionTracker::default(),
+                motion: MotionTracker::default(),
+                progress: ProgressTracker::default(),
                 snapshot: LiveSnapshot {
                     vehicles: Feed::EMPTY,
                     motions: Vec::new(),
+                    progress: Vec::new(),
                     predictions: Feed::EMPTY,
                 },
             }),
@@ -183,11 +197,13 @@ impl LiveFeed {
         // Splits the guard into separate borrows of each field.
         let Cache {
             checked_at,
-            tracker,
+            motion,
+            progress,
             snapshot,
         } = &mut *cache;
         if let Ok(vehicles) = &vehicles {
-            snapshot.motions = tracker.update(&vehicles.items);
+            snapshot.motions = motion.update(&vehicles.items);
+            snapshot.progress = progress.update(schedule, &vehicles.items);
         }
         snapshot.vehicles.store("vehicles", vehicles);
         snapshot.predictions.store("predictions", predictions);

@@ -1,6 +1,8 @@
 //! The HTTP layer: routes, handlers and middleware.
 
 mod health;
+mod journeys;
+mod parts;
 mod schedule;
 mod vehicles;
 
@@ -64,6 +66,7 @@ pub fn router(config: &Config, state: AppState) -> Router {
             "/api/v1/stops/{stop_id}/departures",
             get(schedule::departures),
         )
+        .route("/api/v1/journeys", get(journeys::journeys))
         .route("/api/v1/trips/{trip_id}", get(schedule::trip))
         .fallback(async || ApiError::NotFound)
         .method_not_allowed_fallback(async || ApiError::MethodNotAllowed)

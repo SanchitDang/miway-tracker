@@ -36,6 +36,10 @@ export function motionText(vehicle: Vehicle): string {
   return vehicle.speedKmh === null ? 'Moving' : `Moving at ${vehicle.speedKmh} km/h`;
 }
 
+/** Turns "90 W Terragar To Meadowvale" into "90W Terragar". */
+export const shortHeadsign = (headsign: string) =>
+  headsign.replace(/^(\d+) ([NSEW]) /i, '$1$2 ').replace(/ to meadowvale$/i, '');
+
 export function formatDistance(meters: number): string {
   if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
   return `${(meters / 1000).toFixed(1)} km`;

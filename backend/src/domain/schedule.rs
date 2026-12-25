@@ -1,14 +1,18 @@
 //! The Route 90 schedule and the questions we can ask of it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
+};
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::{
     calendar::Calendar,
+    geometry::RoutePath,
     ids::{BlockId, RouteId, ServiceId, ShapeId, StopId, TripId},
     service_time::{ServiceTime, toronto_date},
 };
@@ -122,18 +126,68 @@ pub struct Schedule {
     stop_index: HashMap<StopId, usize>,
     trip_index: HashMap<TripId, usize>,
     boardings: HashMap<StopId, Vec<Call>>,
+    /// The trips of each vehicle block, earliest first.
+    blocks: HashMap<BlockId, Vec<usize>>,
+    /// One per trip. `None` if its stops could not be placed on its line.
+    layouts: Vec<Option<Arc<Layout>>>,
     terminal: Option<StopId>,
+    drop_off: Option<StopId>,
 }
 
-/// One bus leaving one stop. It borrows from the schedule and copies nothing;
-/// `'a` stops it from outliving the schedule it points into.
-#[derive(Debug, Clone, Copy)]
-pub struct Departure<'a> {
-    pub trip: &'a Trip,
-    pub stop_time: &'a StopTime,
-    pub service_date: NaiveDate,
-    pub time: DateTime<Tz>,
+/// A trip's route line with its stops placed along it. Trips that call at the
+/// same stops share one.
+#[derive(Debug)]
+pub struct Layout {
+    pub path: RoutePath,
+    /// Metres from the start, one for each of the trip's stop times.
+    pub stops: Vec<f64>,
 }
+
+/// One trip, on one date, at one of its stops. It borrows from the schedule
+/// and copies nothing; `'a` stops it from outliving the schedule it points
+/// into.
+#[derive(Debug, Clone, Copy)]
+pub struct Visit<'a> {
+    pub trip: &'a Trip,
+    pub service_date: NaiveDate,
+    pub stop_time: &'a StopTime,
+    /// The position of `stop_time` in the trip.
+    pub index: usize,
+}
+
+impl<'a> Visit<'a> {
+    pub fn new(trip: &'a Trip, service_date: NaiveDate, index: usize) -> Option<Self> {
+        Some(Self {
+            trip,
+            service_date,
+            stop_time: trip.stop_times.get(index)?,
+            index,
+        })
+    }
+
+    pub fn first(trip: &'a Trip, service_date: NaiveDate) -> Option<Self> {
+        Self::new(trip, service_date, 0)
+    }
+
+    pub fn last(trip: &'a Trip, service_date: NaiveDate) -> Option<Self> {
+        Self::new(trip, service_date, trip.stop_times.len().checked_sub(1)?)
+    }
+
+    pub fn arrival(&self) -> DateTime<Tz> {
+        self.stop_time.arrival.on(self.service_date)
+    }
+
+    pub fn departure(&self) -> DateTime<Tz> {
+        self.stop_time.departure.on(self.service_date)
+    }
+}
+
+/// How far a stop may lie from its trip's route line. The real ones are within
+/// 43 m.
+const STOP_REACH: f64 = 80.0;
+
+/// A longer pause at Meadowvale may mean that the bus goes out of service.
+const LONGEST_LAYOVER: Duration = Duration::minutes(30);
 
 impl Schedule {
     pub fn new(data: ScheduleData) -> Result<Self, ScheduleError> {
@@ -179,22 +233,31 @@ impl Schedule {
             }
         }
 
-        // Where most trips begin, which for Route 90 is Meadowvale.
-        let mut starts: BTreeMap<&StopId, usize> = BTreeMap::new();
-        for first in data.trips.iter().filter_map(|trip| trip.stop_times.first()) {
-            *starts.entry(&first.stop_id).or_default() += 1;
+        // Where most trips begin and end, which for Route 90 is Meadowvale.
+        let terminal = most_common(data.trips.iter().filter_map(|t| t.stop_times.first()));
+        let drop_off = most_common(data.trips.iter().filter_map(|t| t.stop_times.last()));
+
+        let mut blocks: HashMap<BlockId, Vec<usize>> = HashMap::new();
+        for (index, trip) in data.trips.iter().enumerate() {
+            if let Some(block) = &trip.block_id {
+                blocks.entry(block.clone()).or_default().push(index);
+            }
         }
-        let terminal = starts
-            .into_iter()
-            .max_by_key(|(_, count)| *count)
-            .map(|(id, _)| id.clone());
+        for trips in blocks.values_mut() {
+            trips.sort_by_key(|&index| data.trips[index].stop_times[0].departure);
+        }
+
+        let layouts = lay_out(&data, &stop_index);
 
         Ok(Self {
             data,
             stop_index,
             trip_index,
             boardings,
+            blocks,
+            layouts,
             terminal,
+            drop_off,
         })
     }
 
@@ -217,6 +280,70 @@ impl Schedule {
     /// Meadowvale Town Centre, where both loops begin.
     pub fn terminal(&self) -> Option<&Stop> {
         self.stop(self.terminal.as_ref()?)
+    }
+
+    /// Where both loops end, a few steps from where they begin.
+    pub fn drop_off(&self) -> Option<&Stop> {
+        self.stop(self.drop_off.as_ref()?)
+    }
+
+    pub fn layout(&self, trip: &TripId) -> Option<&Layout> {
+        self.layouts.get(*self.trip_index.get(trip)?)?.as_deref()
+    }
+
+    /// Every trip that runs on a date.
+    pub fn trips_on(&self, date: NaiveDate) -> impl Iterator<Item = &Trip> {
+        self.data
+            .trips
+            .iter()
+            .filter(move |trip| self.data.calendar.runs_on(&trip.service_id, date))
+    }
+
+    /// The same bus's trip after this one.
+    pub fn next_in_block(&self, trip: &Trip, date: NaiveDate) -> Option<&Trip> {
+        self.block_on(trip, date)
+            .skip_while(|other| other.id != trip.id)
+            .nth(1)
+    }
+
+    /// The same bus's trip before this one.
+    pub fn previous_in_block(&self, trip: &Trip, date: NaiveDate) -> Option<&Trip> {
+        self.block_on(trip, date)
+            .take_while(|other| other.id != trip.id)
+            .last()
+    }
+
+    fn block_on(&self, trip: &Trip, date: NaiveDate) -> impl Iterator<Item = &Trip> {
+        trip.block_id
+            .as_ref()
+            .and_then(|block| self.blocks.get(block))
+            .into_iter()
+            .flatten()
+            .map(|&index| &self.data.trips[index])
+            .filter(move |other| self.data.calendar.runs_on(&other.service_id, date))
+    }
+
+    /// Whether a bus ends one trip at Meadowvale and soon starts the other
+    /// there. Both must be neighbours in a block.
+    pub fn turns_around(&self, first: &Trip, second: &Trip) -> bool {
+        let (Some(end), Some(start)) = (first.stop_times.last(), second.stop_times.first()) else {
+            return false;
+        };
+        let layover = start.departure.since(end.arrival);
+        Some(&end.stop_id) == self.drop_off.as_ref()
+            && Some(&start.stop_id) == self.terminal.as_ref()
+            && (Duration::zero()..=LONGEST_LAYOVER).contains(&layover)
+    }
+
+    /// The trip on the other branch that passengers can stay onboard for.
+    /// `None` means that this is not confirmed, so it must never be promised.
+    pub fn stay_onboard_for(&self, trip: &Trip, date: NaiveDate) -> Option<&Trip> {
+        self.next_in_block(trip, date).filter(|next| {
+            matches!(
+                (trip.branch, next.branch),
+                (Branch::Terragar, Branch::Copenhagen) | (Branch::Copenhagen, Branch::Terragar)
+            ) && self.turns_around(trip, next)
+        })
     }
 
     /// Whether any bus is scheduled to be on the road at this moment.
@@ -243,26 +370,19 @@ impl Schedule {
     }
 
     /// All departures from a stop for one service date, earliest first.
-    pub fn departures_on(&self, stop: &StopId, date: NaiveDate) -> Vec<Departure<'_>> {
+    pub fn departures_on(&self, stop: &StopId, date: NaiveDate) -> Vec<Visit<'_>> {
         // Also keeps extreme dates away from the date arithmetic below.
         if !self.data.calendar.covers(date) {
             return Vec::new();
         }
         let mut departures: Vec<_> = self
             .calls(stop)
-            .map(|call| {
-                let trip = &self.data.trips[call.trip];
-                (trip, &trip.stop_times[call.stop_time])
-            })
-            .filter(|(trip, _)| self.data.calendar.runs_on(&trip.service_id, date))
-            .map(|(trip, stop_time)| Departure {
-                trip,
-                stop_time,
-                service_date: date,
-                time: stop_time.departure.on(date),
-            })
+            .filter_map(|call| Visit::new(&self.data.trips[call.trip], date, call.stop_time))
+            .filter(|visit| self.data.calendar.runs_on(&visit.trip.service_id, date))
             .collect();
-        departures.sort_by(|a, b| a.time.cmp(&b.time).then_with(|| a.trip.id.cmp(&b.trip.id)));
+        departures.sort_by(|a, b| {
+            (a.stop_time.departure, &a.trip.id).cmp(&(b.stop_time.departure, &b.trip.id))
+        });
         departures
     }
 
@@ -273,15 +393,15 @@ impl Schedule {
         stop: &StopId,
         since: DateTime<Utc>,
         today: NaiveDate,
-    ) -> Vec<Departure<'_>> {
+    ) -> Vec<Visit<'_>> {
         let mut departures: Vec<_> = today
             .checked_sub_days(Days::new(1))
             .into_iter()
             .chain([today])
             .flat_map(|date| self.departures_on(stop, date))
-            .filter(|departure| departure.time >= since)
+            .filter(|visit| visit.departure() >= since)
             .collect();
-        departures.sort_by_key(|departure| departure.time);
+        departures.sort_by_key(Visit::departure);
         departures
     }
 
@@ -298,6 +418,44 @@ impl Schedule {
     fn calls(&self, stop: &StopId) -> impl Iterator<Item = Call> {
         self.boardings.get(stop).into_iter().flatten().copied()
     }
+}
+
+fn most_common<'a>(stop_times: impl Iterator<Item = &'a StopTime>) -> Option<StopId> {
+    let mut counts: BTreeMap<&StopId, usize> = BTreeMap::new();
+    for stop_time in stop_times {
+        *counts.entry(&stop_time.stop_id).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(id, _)| id.clone())
+}
+
+/// Places every trip's stops on its line. A trip that doesn't fit only loses
+/// its position estimates, so it is not an error.
+fn lay_out(data: &ScheduleData, stops: &HashMap<StopId, usize>) -> Vec<Option<Arc<Layout>>> {
+    // Nearly 200 trips use fewer than ten different lists of stops.
+    let mut known: HashMap<(&ShapeId, Vec<usize>), Option<Arc<Layout>>> = HashMap::new();
+    data.trips
+        .iter()
+        .map(|trip| {
+            let shape = trip.shape_id.as_ref()?;
+            let calls: Vec<usize> = trip
+                .stop_times
+                .iter()
+                .filter_map(|stop_time| stops.get(&stop_time.stop_id).copied())
+                .collect();
+            known
+                .entry((shape, calls))
+                .or_insert_with_key(|(shape, calls)| {
+                    let path = RoutePath::new(data.shapes.get(*shape)?)?;
+                    let positions: Vec<_> = calls.iter().map(|&i| data.stops[i].position).collect();
+                    let stops = path.place_in_order(&positions, STOP_REACH)?;
+                    Some(Arc::new(Layout { path, stops }))
+                })
+                .clone()
+        })
+        .collect()
 }
 
 fn check_trip(
@@ -421,7 +579,7 @@ mod tests {
         }
     }
 
-    fn ids(departures: &[Departure<'_>]) -> Vec<String> {
+    fn ids(departures: &[Visit<'_>]) -> Vec<String> {
         departures.iter().map(|d| d.trip.id.to_string()).collect()
     }
 
@@ -430,7 +588,10 @@ mod tests {
         let schedule = Schedule::new(data()).unwrap();
         let departures = schedule.departures_on(&"start".into(), date("2026-12-24"));
         assert_eq!(ids(&departures), ["early", "late"]);
-        assert_eq!(departures[0].time.to_rfc3339(), "2026-12-24T07:00:00-05:00");
+        assert_eq!(
+            departures[0].departure().to_rfc3339(),
+            "2026-12-24T07:00:00-05:00"
+        );
     }
 
     #[test]
@@ -498,6 +659,85 @@ mod tests {
         assert_eq!(next("2026-12-24"), Some(date("2026-12-24")));
         assert_eq!(next("2026-12-25"), Some(date("2026-12-28")));
         assert_eq!(next("2026-12-29"), None);
+    }
+
+    /// Whether passengers can stay onboard from a first trip, which reaches
+    /// "end" at 07:20, to a second one that leaves then.
+    fn stays_onboard(change: fn(&mut ScheduleData)) -> bool {
+        let in_block = |mut trip: Trip| {
+            trip.block_id = Some("b".into());
+            trip
+        };
+        let mut data = data();
+        // Listed out of order, as in a real feed.
+        data.trips.extend([
+            in_block(trip(
+                "second",
+                "weekday",
+                Branch::Copenhagen,
+                &[("start", "07:20:00"), ("end", "07:40:00")],
+            )),
+            in_block(trip(
+                "first",
+                "weekday",
+                Branch::Terragar,
+                &[("start", "07:00:00"), ("end", "07:20:00")],
+            )),
+        ]);
+        change(&mut data);
+        let schedule = Schedule::new(data).unwrap();
+        let first = schedule.trip(&"first".into()).unwrap();
+        schedule
+            .stay_onboard_for(first, date("2026-12-24"))
+            .is_some()
+    }
+
+    #[test]
+    fn promises_the_same_bus_only_when_confirmed() {
+        assert!(stays_onboard(|_| {}));
+        type Change = fn(&mut ScheduleData);
+        let doubts: [(&str, Change); 7] = [
+            ("another bus", |d| {
+                d.trips[2].block_id = Some("other".into())
+            }),
+            ("no block", |d| d.trips[2].block_id = None),
+            ("same branch", |d| d.trips[2].branch = Branch::Terragar),
+            ("unknown branch", |d| d.trips[2].branch = Branch::Other),
+            ("leaves before it arrives", |d| {
+                d.trips[2].stop_times[0] = StopTime {
+                    departure: "07:19:00".parse().unwrap(),
+                    arrival: "07:19:00".parse().unwrap(),
+                    ..d.trips[2].stop_times[0].clone()
+                }
+            }),
+            ("long pause", |d| {
+                for stop_time in &mut d.trips[2].stop_times {
+                    stop_time.arrival = "07:51:00".parse().unwrap();
+                    stop_time.departure = stop_time.arrival;
+                }
+            }),
+            ("starts elsewhere", |d| {
+                d.trips[2].stop_times[0].stop_id = "middle".into()
+            }),
+        ];
+        for (name, doubt) in doubts {
+            assert!(!stays_onboard(doubt), "{name}");
+        }
+    }
+
+    #[test]
+    fn places_every_stop_of_the_shipped_schedule() {
+        let data = serde_json::from_str(include_str!("../../data/route90.json")).unwrap();
+        let schedule = Schedule::new(data).unwrap();
+        for trip in &schedule.data().trips {
+            let layout = schedule.layout(&trip.id).expect("a layout");
+            assert_eq!(layout.stops.len(), trip.stop_times.len());
+            assert!(layout.stops.is_sorted(), "trip {}", trip.id);
+            // The loops begin and end at Meadowvale, so nearly the whole line
+            // must be used.
+            let used = layout.stops[layout.stops.len() - 1] - layout.stops[0];
+            assert!(used > 6_000.0, "trip {} uses {used} m", trip.id);
+        }
     }
 
     #[test]

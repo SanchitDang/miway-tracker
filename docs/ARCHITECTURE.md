@@ -23,7 +23,7 @@ backend/
 │   ├── config.rs    environment variables
 │   ├── error.rs     application errors
 │   ├── api/         routes, handlers, response types
-│   ├── domain/      calendar, blocks, geometry, ETA, journeys
+│   ├── domain/      calendar, blocks, geometry, progress, ETA, journeys
 │   ├── gtfs/        static parsing, realtime decoding
 │   └── services/    MiWay client, static store, live cache
 └── tests/fixtures/
@@ -37,10 +37,10 @@ backend/
 frontend/src/
 ├── App.tsx       page layout and selection
 ├── components/   shared pieces, such as the header and notices
-├── features/     buses and stops
-├── hooks/        polling and the clock
+├── features/     buses, stops and journeys
+├── hooks/        polling, the clock and saved places
 ├── map/          Leaflet map and markers
-├── services/     API calls
+├── services/     API calls, and storage of saved places
 ├── types/        API response types
 └── utils/        time, freshness and links
 ```
@@ -76,10 +76,13 @@ Starting freshness limits, set by `LIVE_MAX_AGE_SECONDS` and `STALE_MAX_AGE_SECO
 Use the first source that can be trusted:
 
 1. A fresh TripUpdates prediction.
-2. Remaining distance along the trip's own shape, using recent speed, scheduled pace and a slowing allowance.
-3. The scheduled time, with no estimate.
+2. The bus's place along the trip's own shape, assuming that the rest of the way takes as long as scheduled.
+3. If the bus is still on its previous trip, its estimated arrival at Meadowvale. It leaves on time if it can, and otherwise runs late by the difference.
+4. The scheduled time, with no estimate.
 
-If the bus is still on its previous trip, its next departure is the later of the scheduled departure and its estimated arrival at Meadowvale.
+Where the bus is decides whether it has passed a stop, even if a prediction says otherwise. Every estimate is sent with its source and shown beside the scheduled time.
+
+Recent speed is not used. In a recording of 223 trips across the fleet, for stops 10 to 25 minutes away, the scheduled pace was typically wrong by 86 seconds, MiWay's predictions by 100, and recent speed by 238, because speed misleads whenever a bus waits at a light.
 
 ## API
 
@@ -91,7 +94,7 @@ If the bus is still on its previous trip, its next departure is the later of the
 | `GET /api/v1/routes/90/vehicles` | Live buses with freshness |
 | `GET /api/v1/stops/{id}/departures?date=&limit=` | Departures for the rest of today, or the whole of `date`, with predictions and the matching bus |
 | `GET /api/v1/journeys?from=4531&to=2208,2281` | Journeys between sets of stops |
-| `GET /api/v1/trips/{id}` | Stop times for today or the next date it runs. Neighbouring trips in the block will be added in Phase 6 |
+| `GET /api/v1/trips/{id}` | Stop times for today or the next date it runs, and the same bus's trips before and after |
 
 - Health is split so that a MiWay outage raises an alert without Render restarting a working server. Having no buses in service is not a fault.
 - Times are ISO 8601 with a UTC offset.
@@ -109,11 +112,13 @@ If the bus is still on its previous trip, its next departure is the later of the
 | `status` | Meaning |
 |---|---|
 | `scheduled` | Only the schedule is known |
-| `predicted` | `predictedDeparture` holds MiWay's estimate |
+| `predicted` | `predictedDeparture` holds an estimate, and `estimateSource` says where it is from: `miway`, `position` or `previous_trip` |
 | `due` | Expected at any moment, or just leaving |
 | `departed` | Already left. Listed only when a `date` was given |
 | `canceled` | The trip is cancelled or will skip this stop |
 
+- A journey has one ride, or two that meet at Meadowvale. `transfer` is `none`, `stay_onboard` or `change_buses`. `stay_onboard` appears only when the [block rules](DOMAIN.md#same-bus-transfers) confirm it.
+- A change of buses allows at least two minutes, using live times. A journey is left out if a later one arrives just as early, unless that would mean changing buses instead of staying onboard.
 - A late bus stays listed after its scheduled time while a prediction supports it, for up to an hour.
 - The vehicles endpoint returns 503 `LIVE_UNAVAILABLE` when there is no recent live data. An empty list means that the feed works but no bus is reporting.
 - Errors share one format:

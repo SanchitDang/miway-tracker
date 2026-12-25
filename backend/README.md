@@ -18,6 +18,7 @@ Then try these addresses:
 - http://localhost:8787/api/v1/routes/90/vehicles
 - http://localhost:8787/api/v1/stops/2244/departures
 - http://localhost:8787/api/v1/stops/2244/departures?date=2026-12-28&limit=5
+- http://localhost:8787/api/v1/journeys?from=4531&to=2208,2281
 
 ## Schedule data
 

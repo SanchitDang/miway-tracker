@@ -25,6 +25,11 @@ impl ServiceTime {
     pub fn on(self, date: NaiveDate) -> DateTime<Tz> {
         noon(date) - Duration::hours(12) + Duration::seconds(i64::from(self.0))
     }
+
+    /// Negative if this is the earlier of the two.
+    pub fn since(self, earlier: Self) -> Duration {
+        Duration::seconds(i64::from(self.0) - i64::from(earlier.0))
+    }
 }
 
 fn noon(date: NaiveDate) -> DateTime<Tz> {

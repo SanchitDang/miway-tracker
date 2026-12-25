@@ -2,15 +2,20 @@
 
 use axum::extract::State;
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use serde::Serialize;
 
-use super::{AppState, Cached, cached};
+use super::{
+    AppState, Cached, cached,
+    parts::{estimator, local},
+};
 use crate::{
     domain::{
+        eta::{Estimator, Moment, Outlook},
         geometry::straight_line_meters,
         ids::{StopId, TripId},
-        live::{Freshness, Motion, VehicleReport},
-        schedule::{Branch, Schedule, Stop},
+        live::{Bus, Freshness, Motion, VehicleReport},
+        schedule::{Branch, Stop, Visit},
     },
     error::ApiError,
     services::live_feed::FeedStatus,
@@ -50,6 +55,18 @@ struct VehicleResponse {
     nearest_stop: Option<NearestStop>,
     /// In a straight line, not the distance left to drive.
     straight_line_meters_to_meadowvale: Option<i64>,
+    /// Left to drive along the route. `None` if the bus's place on it is not
+    /// known for sure.
+    route_meters_to_meadowvale: Option<i64>,
+    /// When the bus ends its loop.
+    meadowvale_arrival: Option<Arrival>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Arrival {
+    scheduled_time: DateTime<Tz>,
+    estimated_time: Option<DateTime<Tz>>,
 }
 
 #[derive(Serialize)]
@@ -69,20 +86,19 @@ pub async fn vehicles(State(state): State<AppState>) -> Result<Cached<VehiclesRe
         return Err(ApiError::LiveUnavailable);
     }
 
+    let estimator = estimator(&state, &schedule, Some(&snapshot), now);
     let mut expired_count = 0;
     let mut vehicles = Vec::new();
-    for (report, motion) in snapshot.vehicles() {
+    for bus in &estimator.buses {
         // A trip we don't know suggests that MiWay has a newer schedule.
-        if let Some(trip) = &report.trip
+        if let Some(trip) = &bus.report.trip
             && schedule.trip(&trip.trip_id).is_none()
         {
             state.schedules.request_check();
         }
-        match state.freshness.check(report.reported_at, now) {
+        match state.freshness.check(bus.report.reported_at, now) {
             Freshness::Expired => expired_count += 1,
-            freshness => {
-                vehicles.push(describe(&schedule, report, motion, freshness, now));
-            }
+            freshness => vehicles.push(describe(&estimator, bus, freshness)),
         }
     }
 
@@ -97,13 +113,9 @@ pub async fn vehicles(State(state): State<AppState>) -> Result<Cached<VehiclesRe
     Ok(cached("no-store", body))
 }
 
-fn describe(
-    schedule: &Schedule,
-    report: &VehicleReport,
-    motion: Motion,
-    freshness: Freshness,
-    now: DateTime<Utc>,
-) -> VehicleResponse {
+fn describe(estimator: &Estimator<'_>, bus: &Bus<'_>, freshness: Freshness) -> VehicleResponse {
+    let Estimator { schedule, now, .. } = *estimator;
+    let Bus { report, motion, .. } = *bus;
     let trip = report
         .trip
         .as_ref()
@@ -145,6 +157,21 @@ fn describe(
         straight_line_meters_to_meadowvale: schedule
             .terminal()
             .map(|stop| straight_line_meters(report.position, stop.position).round() as i64),
+        route_meters_to_meadowvale: trip.filter(|_| is_live).and_then(|trip| {
+            let end = schedule.layout(&trip.id)?.stops.last()?;
+            Some((end - bus.progress?).max(0.0).round() as i64)
+        }),
+        meadowvale_arrival: trip.and_then(|trip| {
+            let service_date = report.trip.as_ref()?.service_date?;
+            let end = Visit::last(trip, service_date)?;
+            Some(Arrival {
+                scheduled_time: end.arrival(),
+                estimated_time: match estimator.outlook(&end, Moment::Arrival) {
+                    Outlook::Estimated(estimate) => Some(local(estimate.time)),
+                    Outlook::ScheduleOnly | Outlook::Passed | Outlook::Canceled => None,
+                },
+            })
+        }),
     }
 }
 

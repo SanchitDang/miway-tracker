@@ -7,10 +7,13 @@ import { Departures } from './Departures';
 interface Props {
   stop: RouteStop;
   now: number;
+  isFavourite: boolean;
+  onToggleFavourite: () => void;
   onClose: () => void;
 }
 
-export function StopDetails({ stop, now, onClose }: Props) {
+export function StopDetails(props: Props) {
+  const { stop, now, isFavourite, onToggleFavourite, onClose } = props;
   const branches = stop.branches.map((branch) => branchNames[branch]).join(' and ');
   return (
     <section>
@@ -20,6 +23,16 @@ export function StopDetails({ stop, now, onClose }: Props) {
         onClose={onClose}
       />
       <Departures stopId={stop.id} limit={6} now={now} />
+      <div className="actions">
+        <button
+          type="button"
+          className="button"
+          aria-pressed={isFavourite}
+          onClick={onToggleFavourite}
+        >
+          {isFavourite ? 'Remove from favourites' : 'Add to favourites'}
+        </button>
+      </div>
       <MapLinks place={stop} />
     </section>
   );

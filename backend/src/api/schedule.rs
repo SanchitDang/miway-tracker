@@ -4,31 +4,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::{Path, Query, State, rejection::QueryRejection};
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
-use super::{AppState, Cached, cached};
+use super::{
+    AppState, Cached, cached,
+    parts::{BusSummary, CallStatus, ServiceStatus, StopSummary, estimator, local},
+};
 use crate::{
     domain::{
-        geometry::straight_line_meters,
+        eta::{Estimate, Estimator, Moment, Outlook, Source},
         ids::{ShapeId, StopId, TripId},
-        live::{Freshness, Outlook},
-        schedule::{Branch, Departure, Point, Schedule, Stop},
+        journeys::LONGEST_DELAY,
+        schedule::{Branch, Point, Trip, Visit},
         service_time::toronto_date,
     },
     error::ApiError,
-    services::live_feed::{FeedStatus, LiveSnapshot},
+    services::live_feed::FeedStatus,
 };
 
 const DEFAULT_LIMIT: usize = 10;
 const MAX_LIMIT: usize = 200;
-
-/// How close a bus must be to count as standing at a stop.
-const AT_STOP_METERS: f64 = 60.0;
-
-/// How late a bus can be and still be listed, if a prediction confirms it.
-const LONGEST_DELAY: Duration = Duration::minutes(60);
 
 // `rename_all` gives JavaScript its usual camelCase names.
 #[derive(Serialize)]
@@ -57,25 +54,6 @@ struct RouteShape {
     branch: Branch,
     /// Pairs of latitude and longitude, as Leaflet expects.
     points: Vec<Point>,
-}
-
-#[derive(Serialize)]
-struct StopSummary {
-    id: StopId,
-    name: String,
-    latitude: f64,
-    longitude: f64,
-}
-
-impl From<&Stop> for StopSummary {
-    fn from(stop: &Stop) -> Self {
-        Self {
-            id: stop.id.clone(),
-            name: stop.name.clone(),
-            latitude: stop.position.0,
-            longitude: stop.position.1,
-        }
-    }
 }
 
 /// `State` is an extractor: Axum sees the argument's type and passes in the
@@ -146,17 +124,6 @@ pub struct DeparturesResponse {
     departures: Vec<DepartureResponse>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum ServiceStatus {
-    Scheduled,
-    /// Today's last bus has left.
-    Ended,
-    NoService,
-    /// The date is outside the published schedule, so nobody knows yet.
-    Unknown,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DepartureResponse {
@@ -166,114 +133,39 @@ struct DepartureResponse {
     /// Differs from the calendar date for a bus running after midnight.
     service_date: NaiveDate,
     scheduled_departure: DateTime<Tz>,
-    /// MiWay's estimate. `None` means that only the schedule is known.
+    /// Our best estimate. `None` means that only the schedule is known.
     predicted_departure: Option<DateTime<Tz>>,
-    status: DepartureStatus,
+    estimate_source: Option<Source>,
+    status: CallStatus,
     /// The bus now running this trip, if one is reporting.
-    vehicle: Option<DepartureVehicle>,
-}
-
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum DepartureStatus {
-    Scheduled,
-    Predicted,
-    /// Expected at any moment, or just leaving.
-    Due,
-    /// Already left. Listed only when a whole day was asked for.
-    Departed,
-    Canceled,
-}
-
-#[derive(Serialize)]
-struct DepartureVehicle {
-    id: String,
-    label: Option<String>,
-    freshness: Freshness,
+    vehicle: Option<BusSummary>,
 }
 
 /// A scheduled departure with what the live feeds say about it.
 struct Listed<'a> {
-    departure: Departure<'a>,
+    visit: Visit<'a>,
     outlook: Outlook,
-    vehicle: Option<DepartureVehicle>,
-}
-
-impl<'a> Listed<'a> {
-    fn new(
-        departure: Departure<'a>,
-        stop: &Stop,
-        live: Option<&LiveSnapshot>,
-        state: &AppState,
-        now: DateTime<Utc>,
-    ) -> Self {
-        let Some(live) = live else {
-            return Self {
-                departure,
-                outlook: Outlook::ScheduleOnly,
-                vehicle: None,
-            };
-        };
-        let report = live
-            .vehicles()
-            .map(|(report, _)| report)
-            .find(|report| report.trip.as_ref().is_some_and(|t| t.is(&departure)));
-        let bus_is_here = report.is_some_and(|report| {
-            state.freshness.check(report.reported_at, now) == Freshness::Live
-                && straight_line_meters(report.position, stop.position) <= AT_STOP_METERS
-        });
-        let vehicle = report
-            .map(|report| DepartureVehicle {
-                id: report.id.clone(),
-                label: report.label.clone(),
-                freshness: state.freshness.check(report.reported_at, now),
-            })
-            .filter(|vehicle| vehicle.freshness != Freshness::Expired);
-        Self {
-            outlook: Outlook::new(
-                &departure,
-                live.predictions(),
-                bus_is_here,
-                state.freshness,
-                now,
-            ),
-            departure,
-            vehicle,
-        }
-    }
-
-    fn expected(&self) -> DateTime<Utc> {
-        match self.outlook {
-            Outlook::Predicted(time) => time,
-            _ => self.departure.time.to_utc(),
-        }
-    }
 }
 
 impl DepartureResponse {
-    fn new(listed: Listed<'_>, now: DateTime<Utc>) -> Self {
-        let Listed {
-            departure,
-            outlook,
-            vehicle,
-        } = listed;
-        let (status, predicted) = match outlook {
-            Outlook::ScheduleOnly => (DepartureStatus::Scheduled, None),
-            Outlook::Predicted(time) if time <= now => (DepartureStatus::Due, Some(time)),
-            Outlook::Predicted(time) => (DepartureStatus::Predicted, Some(time)),
-            Outlook::Passed => (DepartureStatus::Departed, None),
-            Outlook::Canceled => (DepartureStatus::Canceled, None),
+    fn new(listed: &Listed<'_>, estimator: &Estimator<'_>) -> Self {
+        let Visit {
+            trip, service_date, ..
+        } = listed.visit;
+        let estimate = match listed.outlook {
+            Outlook::Estimated(estimate) => Some(estimate),
+            Outlook::ScheduleOnly | Outlook::Passed | Outlook::Canceled => None,
         };
         Self {
-            trip_id: departure.trip.id.clone(),
-            headsign: departure.trip.headsign.clone(),
-            branch: departure.trip.branch,
-            service_date: departure.service_date,
-            scheduled_departure: departure.time,
-            predicted_departure: predicted
-                .map(|time| time.with_timezone(&departure.time.timezone())),
-            status,
-            vehicle,
+            trip_id: trip.id.clone(),
+            headsign: trip.headsign.clone(),
+            branch: trip.branch,
+            service_date,
+            scheduled_departure: listed.visit.departure(),
+            predicted_departure: estimate.map(|Estimate { time, .. }| local(time)),
+            estimate_source: estimate.map(|Estimate { source, .. }| source),
+            status: CallStatus::new(listed.outlook, estimator.now),
+            vehicle: BusSummary::on(estimator, trip, service_date),
         }
     }
 }
@@ -308,7 +200,11 @@ pub async fn departures(
     };
     // Read the clock again: the download may have taken a few seconds.
     let now = (state.now)();
-    let list = |departure| Listed::new(departure, stop, live.as_ref(), &state, now);
+    let estimator = estimator(&state, &schedule, live.as_ref(), now);
+    let list = |visit| Listed {
+        outlook: estimator.outlook(&visit, Moment::Departure),
+        visit,
+    };
 
     let departures: Vec<Listed<'_>> = match query.date {
         Some(date) => schedule
@@ -326,10 +222,11 @@ pub async fn departures(
                 .filter(|listed| {
                     listed
                         .outlook
-                        .is_upcoming(listed.departure.time.to_utc(), now)
+                        .is_upcoming(listed.visit.departure().to_utc(), now)
                 })
                 .collect();
-            upcoming.sort_by_key(Listed::expected);
+            upcoming
+                .sort_by_key(|listed| listed.outlook.expected(listed.visit.departure().to_utc()));
             upcoming
         }
     };
@@ -337,7 +234,12 @@ pub async fn departures(
     let body = DeparturesResponse {
         stop: stop.into(),
         date,
-        service_status: service_status(&schedule, &stop_id, date, departures.is_empty()),
+        service_status: ServiceStatus::new(
+            &schedule,
+            std::slice::from_ref(&stop_id),
+            date,
+            departures.is_empty(),
+        ),
         next_service_date: date
             .succ_opt()
             .and_then(|next| schedule.next_departure_date(&stop_id, next)),
@@ -345,29 +247,12 @@ pub async fn departures(
             .as_ref()
             .map(|live| live.predictions_status(state.freshness, now)),
         departures: departures
-            .into_iter()
+            .iter()
             .take(limit)
-            .map(|listed| DepartureResponse::new(listed, now))
+            .map(|listed| DepartureResponse::new(listed, &estimator))
             .collect(),
     };
     Ok(cached("no-store", body))
-}
-
-fn service_status(
-    schedule: &Schedule,
-    stop: &StopId,
-    date: NaiveDate,
-    nothing_listed: bool,
-) -> ServiceStatus {
-    if !nothing_listed {
-        ServiceStatus::Scheduled
-    } else if !schedule.data().calendar.covers(date) {
-        ServiceStatus::Unknown
-    } else if schedule.departures_on(stop, date).is_empty() {
-        ServiceStatus::NoService
-    } else {
-        ServiceStatus::Ended
-    }
 }
 
 #[derive(Serialize)]
@@ -378,7 +263,34 @@ pub struct TripResponse {
     branch: Branch,
     shape_id: Option<ShapeId>,
     service_date: NaiveDate,
+    /// What the same bus does before and after this trip.
+    previous_trip: Option<BlockTrip>,
+    next_trip: Option<BlockTrip>,
     stops: Vec<TripStop>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BlockTrip {
+    id: TripId,
+    headsign: String,
+    branch: Branch,
+    scheduled_departure: DateTime<Tz>,
+    /// Whether passengers can stay onboard between the two trips. `false`
+    /// means that this is not confirmed.
+    stay_onboard: bool,
+}
+
+impl BlockTrip {
+    fn new(trip: &Trip, service_date: NaiveDate, stay_onboard: bool) -> Option<Self> {
+        Some(Self {
+            id: trip.id.clone(),
+            headsign: trip.headsign.clone(),
+            branch: trip.branch,
+            scheduled_departure: Visit::first(trip, service_date)?.departure(),
+            stay_onboard,
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -406,12 +318,24 @@ pub async fn trip(
         .first_date([&trip.service_id].into_iter(), toronto_date((state.now)()))
         .ok_or(ApiError::TripNotFound)?;
 
+    let continues = |trip: &Trip, next: &Trip| {
+        schedule
+            .stay_onboard_for(trip, service_date)
+            .is_some_and(|confirmed| confirmed.id == next.id)
+    };
+
     let body = TripResponse {
         id: trip.id.clone(),
         headsign: trip.headsign.clone(),
         branch: trip.branch,
         shape_id: trip.shape_id.clone(),
         service_date,
+        previous_trip: schedule
+            .previous_in_block(trip, service_date)
+            .and_then(|other| BlockTrip::new(other, service_date, continues(other, trip))),
+        next_trip: schedule
+            .next_in_block(trip, service_date)
+            .and_then(|other| BlockTrip::new(other, service_date, continues(trip, other))),
         stops: trip
             .stop_times
             .iter()

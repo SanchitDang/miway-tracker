@@ -2,16 +2,17 @@
 
 A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
-> **Status:** early development. The live map and departures work locally. Journeys between saved places come next, and nothing is deployed yet. See [the phases](docs/PHASES.md) for progress.
+> **Status:** early development. The live map, departures and journeys between saved places work locally. Nothing is deployed yet. See [the phases](docs/PHASES.md) for progress.
 
-## Planned features
+## Features
 
 - Live map of Route 90 buses, with stale positions clearly marked
 - Route lines and stops for both branches
 - Upcoming departures based on the actual service calendar
 - Journeys across Meadowvale Town Centre that show when you can stay on the same bus
 - Arrival estimates, always shown beside the scheduled time
-- Installable on a phone, with saved places kept on the device
+- Saved places, kept only on the device
+- Planned: installable on a phone
 
 ## Stack
 

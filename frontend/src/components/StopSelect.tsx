@@ -1,23 +1,26 @@
-import type { Branch, RouteStop } from '../../types/api';
-import { branchNames } from '../../utils/live';
+import type { Branch, RouteStop } from '../types/api';
+import { branchNames } from '../utils/live';
 
 interface Props {
+  label: string;
   stops: RouteStop[];
-  onSelect: (id: string) => void;
+  /** Empty while nothing is chosen. */
+  value: string;
+  onChange: (id: string) => void;
 }
 
 const groups: Branch[] = ['terragar', 'copenhagen', 'other'];
 
 /** Reaches every stop without the map, by keyboard, screen reader or thumb. */
-export function StopPicker({ stops, onSelect }: Props) {
+export function StopSelect({ label, stops, value, onChange }: Props) {
   const sorted = [...stops].sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <label className="stop-picker">
-      Find a stop
+    <label className="stop-select">
+      {label}
       <select
-        value=""
+        value={value}
         onChange={(event) => {
-          onSelect(event.target.value);
+          onChange(event.target.value);
         }}
       >
         <option value="" disabled>

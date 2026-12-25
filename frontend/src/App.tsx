@@ -4,15 +4,19 @@ import { BranchFilter } from './components/BranchFilter';
 import { Header } from './components/Header';
 import { Loading } from './components/Loading';
 import { Notice } from './components/Notice';
+import { StopSelect } from './components/StopSelect';
 import { BusDetails } from './features/buses/BusDetails';
 import { BusList } from './features/buses/BusList';
 import { Departures } from './features/stops/Departures';
 import { StopDetails } from './features/stops/StopDetails';
-import { StopPicker } from './features/stops/StopPicker';
+import { PlacesForm } from './features/journeys/PlacesForm';
+import { Trips } from './features/journeys/Trips';
 import { useNow } from './hooks/useNow';
 import { usePolling } from './hooks/usePolling';
-import { RouteMap } from './map/RouteMap';
+import { useSavedPlaces } from './hooks/useSavedPlaces';
+import { RouteMap, type SavedStops } from './map/RouteMap';
 import { fetchRoute, fetchTrip, fetchVehicles } from './services/api';
+import type { TripResponse } from './types/api';
 import type { BranchChoice, Selection } from './types/ui';
 import { agedVehicles } from './utils/live';
 
@@ -24,6 +28,9 @@ export function App() {
   const live = usePolling(fetchVehicles, REFRESH_MS);
   const [branch, setBranch] = useState<BranchChoice>('all');
   const [selection, setSelection] = useState<Selection | null>(null);
+  const { places, update: updatePlaces } = useSavedPlaces();
+  const [editingPlaces, setEditingPlaces] = useState(false);
+  const hasTrips = places.home.length > 0 && places.gym.length > 0;
 
   const selectBus = useCallback((id: string) => {
     setSelection({ kind: 'bus', id });
@@ -54,7 +61,24 @@ export function App() {
     selection?.kind === 'stop'
       ? route.data?.stops.find((item) => item.id === selection.id)
       : undefined;
-  const shapeId = useTripShape(bus?.tripId ?? null);
+  const trip = useTrip(bus?.tripId ?? null);
+
+  const savedStops: SavedStops = useMemo(() => {
+    const labels = new Map<string, string | null>(places.favourites.map((id) => [id, null]));
+    for (const [name, ids] of [
+      ['Home', places.home],
+      ['Gym', places.gym],
+    ] as const) {
+      ids.forEach((id, index) => labels.set(id, index === 0 ? name : null));
+    }
+    return labels;
+  }, [places]);
+  const favourites = route.data?.stops.filter((item) => places.favourites.includes(item.id)) ?? [];
+  const toggleFavourite = (id: string) => {
+    const others = places.favourites.filter((item) => item !== id);
+    const removing = others.length < places.favourites.length;
+    updatePlaces({ ...places, favourites: removing ? others : [...others, id] });
+  };
 
   return (
     <div className="app">
@@ -71,7 +95,8 @@ export function App() {
           vehicles={mapVehicles}
           branch={branch}
           selection={selection}
-          highlightedShapeId={shapeId}
+          highlightedShapeId={trip?.shapeId ?? null}
+          savedStops={savedStops}
           onSelect={setSelection}
         />
         <BranchFilter value={branch} onChange={setBranch} />
@@ -79,7 +104,7 @@ export function App() {
       <main className="panel">
         {selection?.kind === 'bus' &&
           (bus ? (
-            <BusDetails key={bus.id} vehicle={bus} onClose={close} />
+            <BusDetails key={bus.id} vehicle={bus} trip={trip} onClose={close} />
           ) : (
             <>
               <Notice title="This bus is no longer reporting">
@@ -90,9 +115,51 @@ export function App() {
               </button>
             </>
           ))}
-        {stop && <StopDetails key={stop.id} stop={stop} now={now} onClose={close} />}
-        {!selection && (
+        {stop && (
+          <StopDetails
+            key={stop.id}
+            stop={stop}
+            now={now}
+            isFavourite={places.favourites.includes(stop.id)}
+            onToggleFavourite={() => {
+              toggleFavourite(stop.id);
+            }}
+            onClose={close}
+          />
+        )}
+        {!selection && editingPlaces && route.data && (
+          <PlacesForm
+            stops={route.data.stops}
+            places={places}
+            onSave={updatePlaces}
+            onClose={() => {
+              setEditingPlaces(false);
+            }}
+          />
+        )}
+        {!selection && !editingPlaces && (
           <>
+            {renderTrips()}
+            {favourites.length > 0 && (
+              <section>
+                <h2>Favourite stops</h2>
+                <ul className="rows">
+                  {favourites.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className="favourite"
+                        onClick={() => {
+                          selectStop(item.id);
+                        }}
+                      >
+                        {item.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <section>
               <h2>Buses on the road</h2>
               {renderBuses()}
@@ -101,7 +168,14 @@ export function App() {
               <h2>Leaving Meadowvale</h2>
               {renderMeadowvale()}
             </section>
-            {route.data && <StopPicker stops={route.data.stops} onSelect={selectStop} />}
+            {route.data && (
+              <StopSelect
+                label="Find a stop"
+                stops={route.data.stops}
+                value=""
+                onChange={selectStop}
+              />
+            )}
             <footer>
               Unofficial. Bus data from MiWay, checked every 15 seconds. Times are estimates.
             </footer>
@@ -110,6 +184,38 @@ export function App() {
       </main>
     </div>
   );
+
+  function renderTrips() {
+    const edit = () => {
+      setEditingPlaces(true);
+    };
+    if (hasTrips) {
+      return (
+        <Trips
+          key={[...places.home, 'to', ...places.gym].join()}
+          places={places}
+          now={now}
+          onEdit={edit}
+          onSelectBus={selectBus}
+          onSelectStop={selectStop}
+        />
+      );
+    }
+    // The stops to choose from come with the route.
+    if (!route.data) return null;
+    return (
+      <section>
+        <h2>When to leave</h2>
+        <p className="hint">
+          Choose your home and gym stops to see your next bus, and whether you can stay onboard at
+          Meadowvale. They are saved only on this device.
+        </p>
+        <button type="button" className="button primary" onClick={edit}>
+          Choose stops
+        </button>
+      </section>
+    );
+  }
 
   function renderBuses() {
     if (vehicles.length > 0) return <BusList vehicles={vehicles} onSelect={selectBus} />;
@@ -144,14 +250,13 @@ export function App() {
   }
 }
 
-/** Finds which route line a trip follows, as Copenhagen's changes in the day. */
-function useTripShape(tripId: string | null): string | null {
+/** Tells which line a bus follows and what it does next. */
+function useTrip(tripId: string | null): TripResponse | null {
   const load = useCallback(
-    async (signal: AbortSignal) =>
-      tripId === null ? null : { tripId, shapeId: (await fetchTrip(tripId, signal)).shapeId },
+    async (signal: AbortSignal) => (tripId === null ? null : fetchTrip(tripId, signal)),
     [tripId],
   );
   const { data } = usePolling(load, null);
   // Ignore the previous trip's answer while the next one loads.
-  return data?.tripId === tripId ? data.shapeId : null;
+  return data?.id === tripId ? data : null;
 }

@@ -2,7 +2,7 @@
 
 This is the project's record of what is decided, done and next. Tick an item only when it is on `dev` and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
 
-**Current phase:** 6, Journeys and ETAs
+**Current phase:** 7, Release
 
 ## Decisions
 
@@ -22,7 +22,8 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Main ETA source | MiWay TripUpdates | Official per-stop predictions |
 | Frontend data loading | A small polling hook, with no data library | Two kinds of request need only pausing, retrying and refreshing |
 | Has a bus left? | Compare the prediction with the bus's own last report, with a one-minute margin | Recordings showed that comparing with the clock drops buses that are still at the stop |
-| ETA fallback | Distance along the route shape, then schedule only | Never invent an estimate |
+| ETA fallback | The bus's place on its route at the scheduled pace, then its previous trip, then schedule only | In a recording of 223 trips this beat every formula that used recent speed |
+| Bus position on the route | Keep every possible place until later reports leave one | The route doubles back beside itself, so the nearest point can be wrong |
 | Saved places | `localStorage`, behind one storage module | Stays on the device. A database can replace it later |
 | Bus changes | Shown and labelled "Change buses" | "Stay onboard" is only for confirmed same-bus trips |
 | Database | None for now | No current need |
@@ -74,13 +75,13 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 6: Journeys and ETAs
 
-- [ ] Same-bus pairing by `block_id`, and neighbouring trips in the trip endpoint
-- [ ] Journeys between saved places, including "Change buses"
-- [ ] Match stops and buses to route shapes in order
-- [ ] ETA from TripUpdates, with distance and schedule fallbacks
-- [ ] Early, late and already-passed handling, using the bus's progress along its route
-- [ ] Journey cards, first-launch setup and favourites
-- [ ] Highlight saved stops on the map
+- [x] Same-bus pairing by `block_id`, and neighbouring trips in the trip endpoint
+- [x] Journeys between saved places, including "Change buses"
+- [x] Match stops and buses to route shapes in order
+- [x] ETA from TripUpdates, with distance and schedule fallbacks
+- [x] Early, late and already-passed handling, using the bus's progress along its route
+- [x] Journey cards, first-launch setup and favourites
+- [x] Highlight saved stops on the map
 
 ## Phase 7: Release
 
@@ -95,6 +96,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 - [ ] Confirm MiWay's data licence terms before release
 - [ ] Confirm the uptime monitor's free limits
+- [ ] Repeat the ETA comparison on a normal weekday. The recording was from a quiet evening
 - [ ] Confirm TripUpdates accuracy, and check the "has the bus left?" rule with several Route 90 buses on a normal weekday
 - [ ] Confirm that MiWay's feeds keep updating overnight, now that health checks ignore them outside service hours
 - [ ] Choose a licence for this repository

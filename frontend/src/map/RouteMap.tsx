@@ -5,6 +5,8 @@ import type { RouteResponse, Vehicle } from '../types/api';
 import type { BranchChoice, Selection } from '../types/ui';
 import { branchColors, busIcon, busTitle } from './markers';
 
+export type SavedStops = ReadonlyMap<string, string | null>;
+
 interface Props {
   route: RouteResponse | null;
   vehicles: Vehicle[];
@@ -12,6 +14,8 @@ interface Props {
   selection: Selection | null;
   /** The route line of the selected bus, drawn stronger than the others. */
   highlightedShapeId: string | null;
+  /** Saved stops, with a label for one stop of each place. */
+  savedStops: SavedStops;
   onSelect: (selection: Selection) => void;
 }
 
@@ -22,7 +26,7 @@ const MEADOWVALE: L.LatLngTuple = [43.5865, -79.7705];
  * kind of data into the map.
  */
 export function RouteMap(props: Props) {
-  const { route, vehicles, branch, selection, highlightedShapeId, onSelect } = props;
+  const { route, vehicles, branch, selection, highlightedShapeId, savedStops, onSelect } = props;
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const busMarkers = useRef(new Map<string, L.Marker>());
@@ -93,26 +97,29 @@ export function RouteMap(props: Props) {
       }).addTo(layer);
     }
 
-    // Meadowvale and the selected stop go last: others lie almost on top of them.
-    const rank = (id: string) => (id === selectedStopId ? 2 : id === route.terminalStopId ? 1 : 0);
+    // The stops that matter most go last: others lie almost on top of them.
+    const rank = (id: string) =>
+      id === selectedStopId ? 3 : id === route.terminalStopId ? 2 : savedStops.has(id) ? 1 : 0;
     const stops = [...route.stops].sort((a, b) => rank(a.id) - rank(b.id));
     for (const stop of stops) {
       const isTerminal = stop.id === route.terminalStopId;
       const selected = stop.id === selectedStopId;
-      if (branch !== 'all' && !stop.branches.includes(branch) && !selected) continue;
+      const saved = savedStops.has(stop.id);
+      if (branch !== 'all' && !stop.branches.includes(branch) && !selected && !saved) continue;
       const color = isTerminal ? '#102a43' : branchColors[stop.branches[0] ?? 'other'];
       const marker = L.circleMarker([stop.latitude, stop.longitude], {
-        radius: selected ? 10 : isTerminal ? 9 : 5,
-        color: selected ? '#102a43' : color,
-        weight: selected ? 4 : 2,
+        radius: selected ? 10 : isTerminal ? 9 : saved ? 8 : 5,
+        color: selected || saved ? '#102a43' : color,
+        weight: selected || saved ? 4 : 2,
         fillColor: isTerminal && !selected ? color : '#ffffff',
         fillOpacity: 1,
       });
       marker.on('click', () => {
         select.current({ kind: 'stop', id: stop.id });
       });
-      if (isTerminal) {
-        marker.bindTooltip('Meadowvale', {
+      const label = isTerminal ? 'Meadowvale' : savedStops.get(stop.id);
+      if (label) {
+        marker.bindTooltip(label, {
           permanent: true,
           direction: 'bottom',
           offset: [0, 10],
@@ -124,7 +131,7 @@ export function RouteMap(props: Props) {
     return () => {
       layer.remove();
     };
-  }, [route, branch, highlightedShapeId, selectedStopId]);
+  }, [route, branch, highlightedShapeId, savedStops, selectedStopId]);
 
   useEffect(() => {
     const map = mapRef.current;
