@@ -1,6 +1,6 @@
 # Phases and progress
 
-This is the project's record of what is decided, done and next. Tick an item only when it is merged and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
+This is the project's record of what is decided, done and next. Tick an item only when it is on `dev` and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
 
 **Current phase:** 2, Backend foundation
 
@@ -9,6 +9,10 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Topic | Decision | Reason |
 |---|---|---|
 | Repository | One public monorepo, separate `backend/` and `frontend/` | Independent builds and deployments |
+| Branches | Develop on `dev`; merge to `main` only to release | `main` always matches production |
+| Deployment | A merge to `main` deploys automatically through the Render and Vercel GitHub integrations | No deploy tokens to store or leak |
+| Checks | GitHub Actions on `dev` and on pull requests to `main` | Broken code does not reach production |
+| Backend packaging | Multi-stage Docker image | The same build runs locally and on Render |
 | Backend host | Render free tier | Runs a normal long-lived Axum server, so caches and recent bus positions stay in memory |
 | Frontend host | Vercel | Suits a static Vite app |
 | Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
@@ -26,13 +30,16 @@ This is the project's record of what is decided, done and next. Tick an item onl
 - [x] Choose the architecture and hosting
 - [x] Write the project documents
 - [x] Create the repository
+- [x] Create the `dev` branch and document the release flow
 
 ## Phase 2: Backend foundation
 
 - [ ] Install the Rust toolchain
 - [ ] Create the Axum project with configuration, logging and error types
 - [ ] Add `/api/health/live`
-- [ ] Add CI: format, lint, test and secret scan
+- [ ] Add the backend Dockerfile
+- [ ] Add GitHub Actions checks: format, lint, test, build and secret scan
+- [ ] Protect `main`: pull requests only, with passing checks
 
 ## Phase 3: Static schedule
 
@@ -58,6 +65,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 - [ ] Map with route lines, stops, buses and legend
 - [ ] Bus and stop details, departures and navigation links
 - [ ] Loading, empty, stale, no-service and error states
+- [ ] Add frontend checks to GitHub Actions
 
 ## Phase 6: Journeys and ETAs
 
@@ -71,7 +79,9 @@ This is the project's record of what is decided, done and next. Tick an item onl
 ## Phase 7: Release
 
 - [ ] PWA support and Add to Home Screen
-- [ ] Deploy the backend to Render and the frontend to Vercel
+- [ ] Connect Render and Vercel to `main`, each limited to its own folder
+- [ ] Release by merging `dev` into `main`, and confirm both deploy automatically
+- [ ] Test a rollback
 - [ ] Set up the uptime monitor and alerts
 - [ ] Check ETA accuracy against real buses on a weekday
 
