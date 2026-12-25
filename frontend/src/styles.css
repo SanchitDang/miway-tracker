@@ -13,7 +13,8 @@
   font-size: 1rem;
   line-height: 1.35;
   color: var(--navy);
-  background: white;
+  /* Shows behind the status bar in the installed app, so it matches the header. */
+  background: var(--navy);
 }
 
 [data-branch='terragar'] {
@@ -254,6 +255,7 @@ h2:focus {
 }
 
 .panel {
+  background: white;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));

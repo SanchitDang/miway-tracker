@@ -2,7 +2,9 @@
 
 A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
-> **Status:** early development. The live map, departures and journeys between saved places work locally. It is ready to deploy. See [the phases](docs/PHASES.md) for progress.
+**[Open the app](https://whereismybus-app.vercel.app)**
+
+> **Status:** released, with arrival estimates still to be checked against real buses on a normal weekday. See [the phases](docs/PHASES.md) for progress.
 
 ## Features
 
@@ -16,7 +18,7 @@ A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mis
 
 ## Stack
 
-| Part | Technology | Planned host |
+| Part | Technology | Host |
 |---|---|---|
 | Backend | Rust, Axum, Tokio, Reqwest, Prost | Render |
 | Frontend | React, TypeScript, Vite, Leaflet, OpenStreetMap | Vercel |
@@ -55,7 +57,7 @@ Then open http://localhost:5173. See the [backend](backend/README.md) and [front
 
 ## Development and releases
 
-Development happens on `dev`, and `main` holds released code. Once hosting is connected, merging `dev` into `main` deploys the backend to Render and the frontend to Vercel automatically. See the [deployment guide](docs/DEPLOYMENT.md).
+Development happens on `dev`, and `main` holds released code. Merging `dev` into `main` deploys the backend to Render and the frontend to Vercel automatically. See the [deployment guide](docs/DEPLOYMENT.md).
 
 ## Documentation
 
