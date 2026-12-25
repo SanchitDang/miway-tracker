@@ -11,7 +11,19 @@ cd backend
 cargo run
 ```
 
-Then open http://localhost:8787/api/health/live.
+Then try these addresses:
+
+- http://localhost:8787/api/v1/routes/90
+- http://localhost:8787/api/v1/stops/2244/departures
+- http://localhost:8787/api/v1/stops/2244/departures?date=2026-12-28&limit=5
+
+## Schedule data
+
+`data/route90.json` is built into the server and is generated, so don't edit it by hand. The running server also checks MiWay for a newer schedule. To update the built-in copy before a release:
+
+```bash
+cargo run --release --bin extract_schedule
+```
 
 ## Settings
 

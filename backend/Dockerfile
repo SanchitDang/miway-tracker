@@ -4,7 +4,8 @@ FROM rust:1.100.1-slim-bookworm AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-RUN cargo build --release --locked
+COPY data ./data
+RUN cargo build --release --locked --bin miway-backend
 
 # Runtime stage: no shell or package manager, and not run as root.
 FROM gcr.io/distroless/cc-debian12:nonroot

@@ -33,9 +33,10 @@ backend/
 
 ## Static data
 
-- The full schedule is about 98 MB unzipped, while Route 90 needs about 4,600 stop times. A small extract ships with each deployment, so start-up doesn't depend on MiWay.
-- The server checks for a new schedule with `ETag`. It validates new data, then replaces the whole snapshot. If anything fails, it keeps the old one.
-- An unknown Route 90 trip in the live feed triggers an early check, with a minimum interval between checks.
+- The full schedule is about 98 MB unzipped, while Route 90 needs about 4,600 stop times. A small extract, `backend/data/route90.json`, is built into the server, so start-up doesn't depend on MiWay.
+- The server checks for a new schedule with `ETag` at start-up and every 6 hours, or after 15 minutes if a check fails. It validates new data, then replaces the whole snapshot. If anything fails, it keeps the old one.
+- A new schedule that doesn't cover today yet is not used until it does, or until the current one runs out.
+- Planned: an unknown Route 90 trip in the live feed triggers an early check, with a minimum interval between checks.
 
 ## Live data
 
@@ -69,13 +70,21 @@ If the bus is still on its previous trip, its next departure is the later of the
 | `GET /api/health` | Schedule and feed health; 503 on a real fault. Used by the uptime monitor |
 | `GET /api/v1/routes/90` | Branches, shapes and stops |
 | `GET /api/v1/routes/90/vehicles` | Live buses with freshness |
-| `GET /api/v1/stops/{id}/departures?date=&limit=` | Scheduled departures, with a live bus if matched |
+| `GET /api/v1/stops/{id}/departures?date=&limit=` | Scheduled departures: the rest of today, or the whole of `date`. Live buses will be added in Phase 4 |
 | `GET /api/v1/journeys?from=4531&to=2208,2281` | Journeys between sets of stops |
-| `GET /api/v1/trips/{id}` | Stop times and neighbouring trips in the block |
+| `GET /api/v1/trips/{id}` | Stop times for today or the next date it runs. Neighbouring trips in the block will be added in Phase 6 |
 
 - Health is split so that a MiWay outage raises an alert without Render restarting a working server. Having no buses in service is not a fault.
 - Times are ISO 8601 with a UTC offset.
-- A day without service returns 200 with `serviceStatus: "no_service"` and `nextServiceDate`.
+- Departures always return 200 for a known stop. `serviceStatus` explains an empty list, and `nextServiceDate` gives the next later date with a departure from that stop, if known:
+
+| `serviceStatus` | Meaning |
+|---|---|
+| `scheduled` | There are departures |
+| `ended` | Today's last bus has left |
+| `no_service` | Nothing is scheduled from this stop on that date |
+| `unknown` | The date is outside the published schedule |
+
 - Errors share one format:
 
 ```json

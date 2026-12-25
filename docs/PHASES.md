@@ -2,7 +2,7 @@
 
 This is the project's record of what is decided, done and next. Tick an item only when it is on `dev` and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
 
-**Current phase:** 3, Static schedule
+**Current phase:** 4, Live vehicles
 
 ## Decisions
 
@@ -14,6 +14,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Checks | GitHub Actions on `dev` and on pull requests to `main` | Broken code does not reach production |
 | Backend packaging | Multi-stage Docker image | The same build runs locally and on Render |
 | Rust version | 1.100.1 in `rust-toolchain.toml` and the Dockerfile | The newest version with an official Docker image when chosen. Update both together |
+| Schedule data | A Route 90 extract is built into the server, which checks MiWay for a newer schedule every 6 hours | Start-up works even if MiWay is down |
 | Backend host | Render free tier | Runs a normal long-lived Axum server, so caches and recent bus positions stay in memory |
 | Frontend host | Vercel | Suits a static Vite app |
 | Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
@@ -44,17 +45,18 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 3: Static schedule
 
-- [ ] Parse GTFS and extract Route 90, streaming `stop_times.txt`
-- [ ] Generate the small Route 90 data file shipped with the backend
-- [ ] Service calendar, including exceptions and the next service date
-- [ ] Service times across midnight and daylight saving changes
-- [ ] Route, stop, departure and trip endpoints
-- [ ] Refresh the schedule with `ETag` and validate it before swapping
+- [x] Parse GTFS and extract Route 90, streaming `stop_times.txt`
+- [x] Generate the small Route 90 data file shipped with the backend
+- [x] Service calendar, including exceptions and the next service date
+- [x] Service times across midnight and daylight saving changes
+- [x] Route, stop, departure and trip endpoints
+- [x] Refresh the schedule with `ETag` and validate it before swapping
 
 ## Phase 4: Live vehicles
 
 - [ ] Decode VehiclePositions and TripUpdates with Prost
 - [ ] Shared live cache, with one upstream request at a time
+- [ ] Check for a new schedule early when a live trip is unknown
 - [ ] Match vehicles to trips, tolerating unknown trips and missing fields
 - [ ] Freshness, and moving, stopped or unknown status
 - [ ] Vehicles endpoint and full `/api/health`
@@ -70,7 +72,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 6: Journeys and ETAs
 
-- [ ] Same-bus pairing by `block_id`
+- [ ] Same-bus pairing by `block_id`, and neighbouring trips in the trip endpoint
 - [ ] Journeys between saved places, including "Change buses"
 - [ ] Match stops and buses to route shapes in order
 - [ ] ETA from TripUpdates, with distance and schedule fallbacks

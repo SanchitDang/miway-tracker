@@ -6,7 +6,11 @@ use std::{
 };
 
 use axum::{body::Body, http::Request};
-use miway_backend::{api, config::Config};
+use miway_backend::{
+    api::{self, AppState},
+    config::Config,
+    services::schedule_store::ScheduleStore,
+};
 use tower::ServiceExt;
 
 /// `Arc` shares one buffer between the logger and the test, and `Mutex` allows
@@ -38,16 +42,28 @@ async fn logs_the_route_but_not_the_requested_url() {
         port: 0,
         allowed_origins: vec![],
     };
+    let state = AppState {
+        schedules: Arc::new(ScheduleStore::embedded().unwrap()),
+        now: chrono::Utc::now,
+    };
     for uri in [
+        "/api/v1/stops/secret-stop/departures",
         "/api/health/live?from=secret-stop",
         "/api/unknown/secret-stop",
     ] {
         let request = Request::builder().uri(uri).body(Body::empty()).unwrap();
-        api::router(&config).oneshot(request).await.unwrap();
+        api::router(&config, state.clone())
+            .oneshot(request)
+            .await
+            .unwrap();
     }
 
     let logs = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
     assert!(logs.contains("/api/health/live"), "{logs}");
+    assert!(
+        logs.contains("/api/v1/stops/{stop_id}/departures"),
+        "{logs}"
+    );
     assert!(logs.contains("unmatched"), "{logs}");
     assert!(!logs.contains("secret-stop"), "{logs}");
 }

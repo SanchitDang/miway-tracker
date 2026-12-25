@@ -15,6 +15,12 @@ pub enum ApiError {
     NotFound,
     #[error("This address does not support that method.")]
     MethodNotAllowed,
+    #[error("Route 90 has no stop with this ID.")]
+    StopNotFound,
+    #[error("The current schedule has no upcoming trip with this ID.")]
+    TripNotFound,
+    #[error("Use a date such as 2026-12-24 and a limit from 1 to 200.")]
+    InvalidDeparturesQuery,
 }
 
 impl ApiError {
@@ -22,8 +28,9 @@ impl ApiError {
     // its status and code is therefore a compile error.
     fn status(self) -> StatusCode {
         match self {
-            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::NotFound | Self::StopNotFound | Self::TripNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
+            Self::InvalidDeparturesQuery => StatusCode::BAD_REQUEST,
         }
     }
 
@@ -31,12 +38,19 @@ impl ApiError {
         match self {
             Self::NotFound => "NOT_FOUND",
             Self::MethodNotAllowed => "METHOD_NOT_ALLOWED",
+            Self::StopNotFound => "STOP_NOT_FOUND",
+            Self::TripNotFound => "TRIP_NOT_FOUND",
+            Self::InvalidDeparturesQuery => "INVALID_QUERY",
         }
     }
 
     fn retryable(self) -> bool {
         match self {
-            Self::NotFound | Self::MethodNotAllowed => false,
+            Self::NotFound
+            | Self::MethodNotAllowed
+            | Self::StopNotFound
+            | Self::TripNotFound
+            | Self::InvalidDeparturesQuery => false,
         }
     }
 }

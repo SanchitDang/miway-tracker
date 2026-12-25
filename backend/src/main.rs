@@ -3,9 +3,18 @@ use std::{
     io::{IsTerminal, stdout},
     net::Ipv4Addr,
     process::ExitCode,
+    sync::Arc,
 };
 
-use miway_backend::{api, config::Config};
+use chrono::Utc;
+use miway_backend::{
+    api::{self, AppState},
+    config::Config,
+    services::{
+        schedule_store::ScheduleStore,
+        static_feed_client::{MIWAY_STATIC_URL, StaticFeedClient},
+    },
+};
 use tokio::{net::TcpListener, signal};
 use tracing_subscriber::EnvFilter;
 
@@ -33,10 +42,21 @@ async fn main() -> ExitCode {
 /// any error type, which suits the outermost layer of a program.
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
+    let schedules = Arc::new(ScheduleStore::embedded()?);
+    let static_feed = StaticFeedClient::new(MIWAY_STATIC_URL)?;
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, config.port)).await?;
     tracing::info!(address = %listener.local_addr()?, "server listening");
 
-    axum::serve(listener, api::router(&config))
+    // A task runs beside the server, like an un-awaited promise. `async move`
+    // gives it ownership of what it uses, as it may outlive this function.
+    let refreshed = Arc::clone(&schedules);
+    tokio::spawn(async move { refreshed.keep_fresh(&static_feed).await });
+
+    let state = AppState {
+        schedules,
+        now: Utc::now,
+    };
+    axum::serve(listener, api::router(&config, state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
