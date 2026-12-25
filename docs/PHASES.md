@@ -91,8 +91,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 - [x] Hosting settings in the repository, and a [deployment guide](DEPLOYMENT.md)
 - [x] Connect Render and Vercel to `main`, each limited to its own folder
 - [x] First release, checked on the real addresses: live data, saved stops and opening offline
-- [x] Confirm that a merge into `main` deploys the frontend automatically
-- [ ] Confirm the same for the backend, with its next change
+- [x] Confirm that a merge into `main` deploys both automatically
 - [x] Check the installed app on a real iPhone
 - [ ] Test a rollback
 - [x] Set up the uptime monitor
