@@ -82,6 +82,28 @@ If the bus is still on its previous trip, its next departure is the later of the
 { "error": { "code": "FEED_TIMEOUT", "message": "MiWay did not respond in time.", "retryable": true } }
 ```
 
+## Branches and deployment
+
+```text
+work --> dev --> pull request --> main --> Render (backend)
+                                      \-> Vercel (frontend)
+```
+
+| Branch | Purpose | Deploys to production |
+|---|---|---|
+| `dev` | All development | No |
+| `main` | Released code only | Yes, automatically |
+
+- **Checks:** GitHub Actions runs formatting, linting, tests, builds and a secret scan on pushes to `dev` and on pull requests to `main`. `main` accepts only pull requests whose checks pass.
+- **Backend:** Render watches `main` and builds `backend/Dockerfile`, a multi-stage build that ships only the compiled server and the Route 90 data. `/api/health/live` must respond before the new version takes traffic.
+- **Frontend:** Vercel watches `main` with `frontend/` as its root directory and builds the Vite app. It needs no Docker image.
+- **Scope:** each host deploys only when its own part of the repository changes.
+- **Secrets:** the hosts' own GitHub integrations do the deploying, so no deploy tokens are stored in this repository or its workflows.
+- **Compatibility:** the two hosts finish at different times, so an API change must keep working with the previous frontend.
+- **Rollback:** redeploy the previous version from the host's dashboard, then revert the change through `dev`.
+
+This is the target setup. [PHASES.md](PHASES.md) shows which parts exist.
+
 ## Privacy and security
 
 - Saved places live only in the browser. The API receives stop IDs, never labels such as "Home", and query strings are not logged.

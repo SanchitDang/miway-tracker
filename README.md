@@ -33,6 +33,10 @@ docs/       Architecture, domain rules, conventions and progress
 
 The two applications build and deploy independently. Steps for running them locally will be added with the code.
 
+## Development and releases
+
+Development happens on `dev`, and `main` holds released code. Once hosting is connected, merging `dev` into `main` will deploy the backend to Render and the frontend to Vercel automatically. See [branches and deployment](docs/ARCHITECTURE.md#branches-and-deployment).
+
 ## Documentation
 
 - [Phases and progress](docs/PHASES.md)

@@ -21,7 +21,9 @@
 
 ## Git
 
-- Work on short-lived branches and keep `main` working.
+- Commit all work to `dev`, or to a short-lived branch merged into `dev`. Never commit directly to `main`.
+- To release, open a pull request from `dev` to `main` and merge it once checks pass. Merging deploys to production.
+- Use a merge commit for releases, not a squash, so `dev` and `main` keep a shared history.
 - Use clear commit messages, such as `feat: add service calendar`.
 - Update [PHASES.md](PHASES.md) in the same change that completes an item.
 
