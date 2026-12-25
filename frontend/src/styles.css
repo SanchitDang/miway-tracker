@@ -350,7 +350,7 @@ button.row .row-lead {
 .warning {
   margin: 0.5rem 0;
   padding: 0.625rem 0.75rem;
-  border-left: 4px solid #f5a524;
+  border-radius: 0.5rem;
   background: var(--amber-wash);
   color: var(--amber);
 }
