@@ -11,6 +11,7 @@ use miway_backend::{
     api::{self, AppState},
     config::Config,
     services::{
+        live_feed::{LiveFeed, MIWAY_PREDICTIONS_URL, MIWAY_VEHICLES_URL},
         schedule_store::ScheduleStore,
         static_feed_client::{MIWAY_STATIC_URL, StaticFeedClient},
     },
@@ -54,6 +55,8 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let state = AppState {
         schedules,
+        live: Arc::new(LiveFeed::new(MIWAY_VEHICLES_URL, MIWAY_PREDICTIONS_URL)?),
+        freshness: config.freshness,
         now: Utc::now,
     };
     axum::serve(listener, api::router(&config, state))

@@ -409,7 +409,7 @@ fn has_file<R: Read + Seek>(zip: &ZipArchive<R>, file: &str) -> bool {
     zip.index_for_name(file).is_some()
 }
 
-fn parse_date(text: &str) -> Result<NaiveDate, GtfsError> {
+pub(super) fn parse_date(text: &str) -> Result<NaiveDate, GtfsError> {
     let invalid = || GtfsError::InvalidDate(text.to_owned());
     if text.len() != 8 || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(invalid());

@@ -2,13 +2,14 @@
 
 mod health;
 mod schedule;
+mod vehicles;
 
 use std::sync::Arc;
 
 use axum::{
-    Router,
+    Json, Router,
     extract::{MatchedPath, Request},
-    http::Method,
+    http::{HeaderName, HeaderValue, Method, header},
     routing::get,
 };
 use chrono::{DateTime, Utc};
@@ -19,15 +20,32 @@ use tower_http::{
 };
 use tracing::{Level, Span};
 
-use crate::{config::Config, error::ApiError, services::schedule_store::ScheduleStore};
+use crate::{
+    config::Config,
+    domain::live::FreshnessLimits,
+    error::ApiError,
+    services::{live_feed::LiveFeed, schedule_store::ScheduleStore},
+};
 
 /// What handlers share. Axum clones it for every request, which is cheap: an
 /// `Arc` clone copies a pointer, not the schedule.
 #[derive(Clone)]
 pub struct AppState {
     pub schedules: Arc<ScheduleStore>,
+    pub live: Arc<LiveFeed>,
+    pub freshness: FreshnessLimits,
     /// The clock, as a function so that tests can choose the time.
     pub now: fn() -> DateTime<Utc>,
+}
+
+/// A JSON body with its `Cache-Control` header.
+type Cached<T> = ([(HeaderName, HeaderValue); 1], Json<T>);
+
+fn cached<T>(policy: &'static str, body: T) -> Cached<T> {
+    (
+        [(header::CACHE_CONTROL, HeaderValue::from_static(policy))],
+        Json(body),
+    )
 }
 
 /// Builds the application. `&Config` borrows the settings: the caller keeps
@@ -39,7 +57,9 @@ pub fn router(config: &Config, state: AppState) -> Router {
 
     Router::new()
         .route("/api/health/live", get(health::live))
+        .route("/api/health", get(health::full))
         .route("/api/v1/routes/90", get(schedule::route))
+        .route("/api/v1/routes/90/vehicles", get(vehicles::vehicles))
         .route(
             "/api/v1/stops/{stop_id}/departures",
             get(schedule::departures),

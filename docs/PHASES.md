@@ -2,7 +2,7 @@
 
 This is the project's record of what is decided, done and next. Tick an item only when it is on `dev` and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
 
-**Current phase:** 4, Live vehicles
+**Current phase:** 5, Frontend
 
 ## Decisions
 
@@ -20,6 +20,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
 | Keep-awake | External uptime monitor calling `/api/health` every 12 minutes | Render sleeps after 15 idle minutes. A monitor needs no extra code and can send alerts |
 | Main ETA source | MiWay TripUpdates | Official per-stop predictions |
+| Has a bus left? | Compare the prediction with the bus's own last report, with a one-minute margin | Recordings showed that comparing with the clock drops buses that are still at the stop |
 | ETA fallback | Distance along the route shape, then schedule only | Never invent an estimate |
 | Saved places | `localStorage`, behind one storage module | Stays on the device. A database can replace it later |
 | Bus changes | Shown and labelled "Change buses" | "Stay onboard" is only for confirmed same-bus trips |
@@ -54,13 +55,13 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 4: Live vehicles
 
-- [ ] Decode VehiclePositions and TripUpdates with Prost
-- [ ] Shared live cache, with one upstream request at a time
-- [ ] Check for a new schedule early when a live trip is unknown
-- [ ] Match vehicles to trips, tolerating unknown trips and missing fields
-- [ ] Freshness, and moving, stopped or unknown status
-- [ ] Vehicles endpoint and full `/api/health`
-- [ ] Compare results with the Node.js app
+- [x] Decode VehiclePositions and TripUpdates with Prost
+- [x] Shared live cache, with one upstream request at a time
+- [x] Check for a new schedule early when a live trip is unknown
+- [x] Match vehicles to trips, tolerating unknown trips and missing fields
+- [x] Freshness, and moving, stopped or unknown status
+- [x] Vehicles endpoint and full `/api/health`
+- [x] Compare results with the Node.js app
 
 ## Phase 5: Frontend
 
@@ -92,6 +93,6 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 - [ ] Confirm MiWay's data licence terms before release
 - [ ] Confirm the uptime monitor's free limits
-- [ ] Confirm TripUpdates accuracy; only one Route 90 prediction has been observed
-- [ ] Confirm that MiWay's feeds keep updating overnight, so health checks don't raise false alerts
+- [ ] Confirm TripUpdates accuracy, and check the "has the bus left?" rule with several Route 90 buses on a normal weekday
+- [ ] Confirm that MiWay's feeds keep updating overnight, now that health checks ignore them outside service hours
 - [ ] Choose a licence for this repository

@@ -9,7 +9,8 @@ use axum::{body::Body, http::Request};
 use miway_backend::{
     api::{self, AppState},
     config::Config,
-    services::schedule_store::ScheduleStore,
+    domain::live::FreshnessLimits,
+    services::{live_feed::LiveFeed, schedule_store::ScheduleStore},
 };
 use tower::ServiceExt;
 
@@ -28,6 +29,11 @@ impl Write for Captured {
     }
 }
 
+const LIMITS: FreshnessLimits = FreshnessLimits {
+    live: chrono::Duration::seconds(90),
+    stale: chrono::Duration::seconds(300),
+};
+
 #[tokio::test]
 async fn logs_the_route_but_not_the_requested_url() {
     let captured = Captured::default();
@@ -41,9 +47,12 @@ async fn logs_the_route_but_not_the_requested_url() {
     let config = Config {
         port: 0,
         allowed_origins: vec![],
+        freshness: LIMITS,
     };
     let state = AppState {
         schedules: Arc::new(ScheduleStore::embedded().unwrap()),
+        live: Arc::new(LiveFeed::new("http://127.0.0.1:1/", "http://127.0.0.1:1/").unwrap()),
+        freshness: LIMITS,
         now: chrono::Utc::now,
     };
     for uri in [

@@ -122,6 +122,7 @@ pub struct Schedule {
     stop_index: HashMap<StopId, usize>,
     trip_index: HashMap<TripId, usize>,
     boardings: HashMap<StopId, Vec<Call>>,
+    terminal: Option<StopId>,
 }
 
 /// One bus leaving one stop. It borrows from the schedule and copies nothing;
@@ -129,6 +130,7 @@ pub struct Schedule {
 #[derive(Debug, Clone, Copy)]
 pub struct Departure<'a> {
     pub trip: &'a Trip,
+    pub stop_time: &'a StopTime,
     pub service_date: NaiveDate,
     pub time: DateTime<Tz>,
 }
@@ -177,11 +179,22 @@ impl Schedule {
             }
         }
 
+        // Where most trips begin, which for Route 90 is Meadowvale.
+        let mut starts: BTreeMap<&StopId, usize> = BTreeMap::new();
+        for first in data.trips.iter().filter_map(|trip| trip.stop_times.first()) {
+            *starts.entry(&first.stop_id).or_default() += 1;
+        }
+        let terminal = starts
+            .into_iter()
+            .max_by_key(|(_, count)| *count)
+            .map(|(id, _)| id.clone());
+
         Ok(Self {
             data,
             stop_index,
             trip_index,
             boardings,
+            terminal,
         })
     }
 
@@ -201,6 +214,34 @@ impl Schedule {
             .map(|&index| &self.data.trips[index])
     }
 
+    /// Meadowvale Town Centre, where both loops begin.
+    pub fn terminal(&self) -> Option<&Stop> {
+        self.stop(self.terminal.as_ref()?)
+    }
+
+    /// Whether any bus is scheduled to be on the road at this moment.
+    pub fn in_service(&self, now: DateTime<Utc>) -> bool {
+        let today = toronto_date(now);
+        today
+            .pred_opt()
+            .into_iter()
+            .chain([today])
+            .filter(|date| self.data.calendar.covers(*date))
+            .any(|date| {
+                self.data.trips.iter().any(|trip| {
+                    self.data.calendar.runs_on(&trip.service_id, date)
+                        && trip
+                            .stop_times
+                            .first()
+                            .is_some_and(|first| first.departure.on(date) <= now)
+                        && trip
+                            .stop_times
+                            .last()
+                            .is_some_and(|last| last.arrival.on(date) >= now)
+                })
+            })
+    }
+
     /// All departures from a stop for one service date, earliest first.
     pub fn departures_on(&self, stop: &StopId, date: NaiveDate) -> Vec<Departure<'_>> {
         // Also keeps extreme dates away from the date arithmetic below.
@@ -216,6 +257,7 @@ impl Schedule {
             .filter(|(trip, _)| self.data.calendar.runs_on(&trip.service_id, date))
             .map(|(trip, stop_time)| Departure {
                 trip,
+                stop_time,
                 service_date: date,
                 time: stop_time.departure.on(date),
             })
@@ -224,16 +266,20 @@ impl Schedule {
         departures
     }
 
-    /// Departures from now until the end of today's service. Yesterday's
+    /// Departures from a moment until the end of today's service. Yesterday's
     /// service is included because it can run past midnight.
-    pub fn upcoming_departures(&self, stop: &StopId, now: DateTime<Utc>) -> Vec<Departure<'_>> {
-        let today = toronto_date(now);
+    pub fn departures_since(
+        &self,
+        stop: &StopId,
+        since: DateTime<Utc>,
+        today: NaiveDate,
+    ) -> Vec<Departure<'_>> {
         let mut departures: Vec<_> = today
             .checked_sub_days(Days::new(1))
             .into_iter()
             .chain([today])
             .flat_map(|date| self.departures_on(stop, date))
-            .filter(|departure| departure.time >= now)
+            .filter(|departure| departure.time >= since)
             .collect();
         departures.sort_by_key(|departure| departure.time);
         departures
@@ -405,14 +451,44 @@ mod tests {
     }
 
     #[test]
-    fn upcoming_departures_include_yesterdays_service_after_midnight() {
+    fn departures_include_yesterdays_service_after_midnight() {
         let schedule = Schedule::new(data()).unwrap();
-        let upcoming =
-            |now: &str| ids(&schedule.upcoming_departures(&"middle".into(), now.parse().unwrap()));
-        assert_eq!(upcoming("2026-12-24T07:10:00-05:00"), ["early", "late"]);
-        assert_eq!(upcoming("2026-12-24T07:10:01-05:00"), ["late"]);
-        assert_eq!(upcoming("2026-12-25T00:05:00-05:00"), ["late"]);
-        assert!(upcoming("2026-12-25T00:11:00-05:00").is_empty());
+        let since = |time: &str, today: &str| {
+            let time = time.parse().unwrap();
+            ids(&schedule.departures_since(&"middle".into(), time, date(today)))
+        };
+        let (thursday, friday) = ("2026-12-24", "2026-12-25");
+        assert_eq!(
+            since("2026-12-24T07:10:00-05:00", thursday),
+            ["early", "late"]
+        );
+        assert_eq!(since("2026-12-24T07:10:01-05:00", thursday), ["late"]);
+        assert_eq!(since("2026-12-25T00:05:00-05:00", friday), ["late"]);
+        assert!(since("2026-12-25T00:11:00-05:00", friday).is_empty());
+        // Looking back over midnight must not lose the new day's service.
+        assert_eq!(
+            since("2026-12-27T23:10:00-05:00", "2026-12-28"),
+            ["early", "late"]
+        );
+    }
+
+    #[test]
+    fn knows_the_terminal_and_when_buses_are_out() {
+        let schedule = Schedule::new(data()).unwrap();
+        assert_eq!(schedule.terminal().unwrap().id, "start".into());
+        for (time, expected) in [
+            ("2026-12-24T06:59:59-05:00", false),
+            ("2026-12-24T07:10:00-05:00", true),
+            ("2026-12-24T12:00:00-05:00", false),
+            ("2026-12-25T00:15:00-05:00", true),
+            ("2026-12-25T07:10:00-05:00", false),
+        ] {
+            assert_eq!(
+                schedule.in_service(time.parse().unwrap()),
+                expected,
+                "{time}"
+            );
+        }
     }
 
     #[test]

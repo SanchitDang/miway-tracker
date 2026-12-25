@@ -11,11 +11,16 @@ use chrono::{DateTime, Utc};
 use miway_backend::{
     api::{self, AppState},
     config::Config,
-    domain::schedule::Schedule,
-    services::schedule_store::ScheduleStore,
+    domain::{live::FreshnessLimits, schedule::Schedule},
+    services::{live_feed::LiveFeed, schedule_store::ScheduleStore},
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
+
+const LIMITS: FreshnessLimits = FreshnessLimits {
+    live: chrono::Duration::seconds(90),
+    stale: chrono::Duration::seconds(300),
+};
 
 const FRONTEND: &str = "https://frontend.example";
 
@@ -86,11 +91,15 @@ async fn send_at(
 ) -> Response<Body> {
     let state = AppState {
         schedules: Arc::new(ScheduleStore::new(schedule())),
+        // Nothing listens here, so these tests also cover a MiWay outage.
+        live: Arc::new(LiveFeed::new("http://127.0.0.1:1/", "http://127.0.0.1:1/").unwrap()),
+        freshness: LIMITS,
         now,
     };
     let config = Config {
         port: 0,
         allowed_origins: vec![HeaderValue::from_static(FRONTEND)],
+        freshness: LIMITS,
     };
     let request = Request::builder()
         .method(method)
@@ -172,12 +181,14 @@ async fn departures_default_to_what_is_still_to_come_today() {
     let body = get_json(thursday_noon, "/api/v1/stops/A/departures").await;
     assert_eq!(body["serviceStatus"], "scheduled");
     assert_eq!(body["nextServiceDate"], "2026-12-28");
+    assert_eq!(body["predictionsStatus"], "unavailable");
     assert_eq!(body["departures"].as_array().unwrap().len(), 2);
     assert_eq!(
         body["departures"][0],
         json!({ "tripId": "t2", "headsign": "90 W Terragar", "branch": "terragar",
                 "serviceDate": "2026-12-24",
-                "scheduledDeparture": "2026-12-24T13:00:00-05:00" })
+                "scheduledDeparture": "2026-12-24T13:00:00-05:00",
+                "predictedDeparture": null, "status": "scheduled", "vehicle": null })
     );
 }
 
@@ -242,4 +253,22 @@ async fn bad_requests_get_a_clear_error() {
         assert_eq!(response.status(), status, "{path}");
         assert_eq!(json_body(response).await["error"]["code"], code, "{path}");
     }
+}
+
+/// These tests have no live feed, which matters only while buses run.
+#[tokio::test]
+async fn health_ignores_the_live_feed_outside_service_hours() {
+    let response = send_at(holiday, "GET", "/api/health", FRONTEND).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["inService"], false);
+    assert_eq!(body["vehiclesFeed"], "unavailable");
+}
+
+#[tokio::test]
+async fn health_fails_when_the_schedule_has_run_out() {
+    let expired = || "2027-01-05T17:00:00Z".parse().unwrap();
+    let response = send_at(expired, "GET", "/api/health", FRONTEND).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(json_body(response).await["scheduleCoversToday"], false);
 }

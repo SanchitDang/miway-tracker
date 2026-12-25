@@ -3,36 +3,32 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use axum::{
-    Json,
-    extract::{Path, Query, State, rejection::QueryRejection},
-    http::{HeaderName, HeaderValue, header},
-};
-use chrono::{DateTime, NaiveDate};
+use axum::extract::{Path, Query, State, rejection::QueryRejection};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
-use super::AppState;
+use super::{AppState, Cached, cached};
 use crate::{
     domain::{
+        geometry::straight_line_meters,
         ids::{ShapeId, StopId, TripId},
+        live::{Freshness, Outlook},
         schedule::{Branch, Departure, Point, Schedule, Stop},
         service_time::toronto_date,
     },
     error::ApiError,
+    services::live_feed::{FeedStatus, LiveSnapshot},
 };
 
 const DEFAULT_LIMIT: usize = 10;
 const MAX_LIMIT: usize = 200;
 
-type Cached<T> = ([(HeaderName, HeaderValue); 1], Json<T>);
+/// How close a bus must be to count as standing at a stop.
+const AT_STOP_METERS: f64 = 60.0;
 
-fn cached<T>(policy: &'static str, body: T) -> Cached<T> {
-    (
-        [(header::CACHE_CONTROL, HeaderValue::from_static(policy))],
-        Json(body),
-    )
-}
+/// How late a bus can be and still be listed, if a prediction confirms it.
+const LONGEST_DELAY: Duration = Duration::minutes(60);
 
 // `rename_all` gives JavaScript its usual camelCase names.
 #[derive(Serialize)]
@@ -142,6 +138,8 @@ pub struct DeparturesResponse {
     service_status: ServiceStatus,
     /// The first later date with a departure from this stop.
     next_service_date: Option<NaiveDate>,
+    /// Whether predictions could be used. `None` for dates other than today.
+    predictions_status: Option<FeedStatus>,
     departures: Vec<DepartureResponse>,
 }
 
@@ -165,16 +163,114 @@ struct DepartureResponse {
     /// Differs from the calendar date for a bus running after midnight.
     service_date: NaiveDate,
     scheduled_departure: DateTime<Tz>,
+    /// MiWay's estimate. `None` means that only the schedule is known.
+    predicted_departure: Option<DateTime<Tz>>,
+    status: DepartureStatus,
+    /// The bus now running this trip, if one is reporting.
+    vehicle: Option<DepartureVehicle>,
 }
 
-impl From<&Departure<'_>> for DepartureResponse {
-    fn from(departure: &Departure<'_>) -> Self {
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DepartureStatus {
+    Scheduled,
+    Predicted,
+    /// Expected at any moment, or just leaving.
+    Due,
+    /// Already left. Listed only when a whole day was asked for.
+    Departed,
+    Canceled,
+}
+
+#[derive(Serialize)]
+struct DepartureVehicle {
+    id: String,
+    label: Option<String>,
+    freshness: Freshness,
+}
+
+/// A scheduled departure with what the live feeds say about it.
+struct Listed<'a> {
+    departure: Departure<'a>,
+    outlook: Outlook,
+    vehicle: Option<DepartureVehicle>,
+}
+
+impl<'a> Listed<'a> {
+    fn new(
+        departure: Departure<'a>,
+        stop: &Stop,
+        live: Option<&LiveSnapshot>,
+        state: &AppState,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let Some(live) = live else {
+            return Self {
+                departure,
+                outlook: Outlook::ScheduleOnly,
+                vehicle: None,
+            };
+        };
+        let report = live
+            .vehicles()
+            .map(|(report, _)| report)
+            .find(|report| report.trip.as_ref().is_some_and(|t| t.is(&departure)));
+        let bus_is_here = report.is_some_and(|report| {
+            state.freshness.check(report.reported_at, now) == Freshness::Live
+                && straight_line_meters(report.position, stop.position) <= AT_STOP_METERS
+        });
+        let vehicle = report
+            .map(|report| DepartureVehicle {
+                id: report.id.clone(),
+                label: report.label.clone(),
+                freshness: state.freshness.check(report.reported_at, now),
+            })
+            .filter(|vehicle| vehicle.freshness != Freshness::Expired);
+        Self {
+            outlook: Outlook::new(
+                &departure,
+                live.predictions(),
+                bus_is_here,
+                state.freshness,
+                now,
+            ),
+            departure,
+            vehicle,
+        }
+    }
+
+    fn expected(&self) -> DateTime<Utc> {
+        match self.outlook {
+            Outlook::Predicted(time) => time,
+            _ => self.departure.time.to_utc(),
+        }
+    }
+}
+
+impl DepartureResponse {
+    fn new(listed: Listed<'_>, now: DateTime<Utc>) -> Self {
+        let Listed {
+            departure,
+            outlook,
+            vehicle,
+        } = listed;
+        let (status, predicted) = match outlook {
+            Outlook::ScheduleOnly => (DepartureStatus::Scheduled, None),
+            Outlook::Predicted(time) if time <= now => (DepartureStatus::Due, Some(time)),
+            Outlook::Predicted(time) => (DepartureStatus::Predicted, Some(time)),
+            Outlook::Passed => (DepartureStatus::Departed, None),
+            Outlook::Canceled => (DepartureStatus::Canceled, None),
+        };
         Self {
             trip_id: departure.trip.id.clone(),
             headsign: departure.trip.headsign.clone(),
             branch: departure.trip.branch,
             service_date: departure.service_date,
             scheduled_departure: departure.time,
+            predicted_departure: predicted
+                .map(|time| time.with_timezone(&departure.time.timezone())),
+            status,
+            vehicle,
         }
     }
 }
@@ -197,21 +293,59 @@ pub async fn departures(
 
     let schedule = state.schedules.current();
     let stop = schedule.stop(&stop_id).ok_or(ApiError::StopNotFound)?;
+    let today = toronto_date((state.now)());
+    let date = query.date.unwrap_or(today);
+
+    // Live data says nothing about other days. Yesterday counts because its
+    // last buses can run past midnight.
+    let live = if date == today || Some(date) == today.pred_opt() {
+        Some(state.live.snapshot(&schedule).await)
+    } else {
+        None
+    };
+    // Read the clock again: the download may have taken a few seconds.
     let now = (state.now)();
-    let date = query.date.unwrap_or_else(|| toronto_date(now));
-    let departures = match query.date {
-        Some(date) => schedule.departures_on(&stop_id, date),
-        None => schedule.upcoming_departures(&stop_id, now),
+    let list = |departure| Listed::new(departure, stop, live.as_ref(), &state, now);
+
+    let departures: Vec<Listed<'_>> = match query.date {
+        Some(date) => schedule
+            .departures_on(&stop_id, date)
+            .into_iter()
+            .map(list)
+            .collect(),
+        None => {
+            // Look back so that a late bus is not lost once its scheduled time
+            // passes.
+            let mut upcoming: Vec<_> = schedule
+                .departures_since(&stop_id, now - LONGEST_DELAY, today)
+                .into_iter()
+                .map(list)
+                .filter(|listed| {
+                    listed
+                        .outlook
+                        .is_upcoming(listed.departure.time.to_utc(), now)
+                })
+                .collect();
+            upcoming.sort_by_key(Listed::expected);
+            upcoming
+        }
     };
 
     let body = DeparturesResponse {
         stop: stop.into(),
         date,
-        service_status: service_status(&schedule, &stop_id, date, &departures),
+        service_status: service_status(&schedule, &stop_id, date, departures.is_empty()),
         next_service_date: date
             .succ_opt()
             .and_then(|next| schedule.next_departure_date(&stop_id, next)),
-        departures: departures.iter().take(limit).map(Into::into).collect(),
+        predictions_status: live
+            .as_ref()
+            .map(|live| live.predictions_status(state.freshness, now)),
+        departures: departures
+            .into_iter()
+            .take(limit)
+            .map(|listed| DepartureResponse::new(listed, now))
+            .collect(),
     };
     Ok(cached("no-store", body))
 }
@@ -220,9 +354,9 @@ fn service_status(
     schedule: &Schedule,
     stop: &StopId,
     date: NaiveDate,
-    departures: &[Departure<'_>],
+    nothing_listed: bool,
 ) -> ServiceStatus {
-    if !departures.is_empty() {
+    if !nothing_listed {
         ServiceStatus::Scheduled
     } else if !schedule.data().calendar.covers(date) {
         ServiceStatus::Unknown

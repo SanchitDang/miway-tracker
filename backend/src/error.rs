@@ -21,6 +21,8 @@ pub enum ApiError {
     TripNotFound,
     #[error("Use a date such as 2026-12-24 and a limit from 1 to 200.")]
     InvalidDeparturesQuery,
+    #[error("Live bus data is not available right now.")]
+    LiveUnavailable,
 }
 
 impl ApiError {
@@ -31,6 +33,7 @@ impl ApiError {
             Self::NotFound | Self::StopNotFound | Self::TripNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::InvalidDeparturesQuery => StatusCode::BAD_REQUEST,
+            Self::LiveUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
@@ -41,6 +44,7 @@ impl ApiError {
             Self::StopNotFound => "STOP_NOT_FOUND",
             Self::TripNotFound => "TRIP_NOT_FOUND",
             Self::InvalidDeparturesQuery => "INVALID_QUERY",
+            Self::LiveUnavailable => "LIVE_UNAVAILABLE",
         }
     }
 
@@ -51,6 +55,7 @@ impl ApiError {
             | Self::StopNotFound
             | Self::TripNotFound
             | Self::InvalidDeparturesQuery => false,
+            Self::LiveUnavailable => true,
         }
     }
 }

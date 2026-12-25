@@ -8,8 +8,12 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use thiserror::Error;
+use tokio::{sync::Notify, time::sleep};
 
-use super::static_feed_client::{Download, DownloadError, StaticFeedClient};
+use super::{
+    download::DownloadError,
+    static_feed_client::{Download, StaticFeedClient},
+};
 use crate::{
     domain::{
         schedule::{Schedule, ScheduleData, ScheduleError},
@@ -22,6 +26,7 @@ use crate::{
 const EMBEDDED: &str = include_str!("../../data/route90.json");
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+/// The wait after a failure, and the shortest wait before an early check.
 const RETRY_INTERVAL: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug, Error)]
@@ -57,12 +62,14 @@ pub enum Refresh {
 /// A request that has started keeps the schedule it began with.
 pub struct ScheduleStore {
     current: RwLock<Arc<Schedule>>,
+    check_requested: Notify,
 }
 
 impl ScheduleStore {
     pub fn new(schedule: Schedule) -> Self {
         Self {
             current: RwLock::new(Arc::new(schedule)),
+            check_requested: Notify::new(),
         }
     }
 
@@ -75,6 +82,12 @@ impl ScheduleStore {
         // A lock is "poisoned" if a thread panicked while holding it. A
         // pointer swap cannot be left half done, so the value is still good.
         Arc::clone(&self.current.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Asks for an early check, because the live feed mentions something the
+    /// schedule doesn't have. Repeated requests count as one.
+    pub fn request_check(&self) {
+        self.check_requested.notify_one();
     }
 
     /// Replaces the schedule only after the new one has passed every check.
@@ -110,17 +123,21 @@ impl ScheduleStore {
     /// runs.
     pub async fn keep_fresh(&self, client: &StaticFeedClient) {
         loop {
-            let wait = match self.refresh(client, Utc::now()).await {
+            let extra_wait = match self.refresh(client, Utc::now()).await {
                 Ok(outcome) => {
                     tracing::info!(?outcome, "checked for a new schedule");
-                    REFRESH_INTERVAL
+                    REFRESH_INTERVAL - RETRY_INTERVAL
                 }
                 Err(error) => {
                     tracing::warn!(%error, "kept the current schedule");
-                    RETRY_INTERVAL
+                    Duration::ZERO
                 }
             };
-            tokio::time::sleep(wait).await;
+            sleep(RETRY_INTERVAL).await;
+            tokio::select! {
+                () = sleep(extra_wait) => {}
+                () = self.check_requested.notified() => {}
+            }
         }
     }
 }

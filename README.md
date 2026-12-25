@@ -2,7 +2,7 @@
 
 A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
-> **Status:** early development. The API serves the Route 90 schedule, and live buses come next. See [the phases](docs/PHASES.md) for progress.
+> **Status:** early development. The API serves the Route 90 schedule and live buses, and the frontend comes next. See [the phases](docs/PHASES.md) for progress.
 
 ## Planned features
 
