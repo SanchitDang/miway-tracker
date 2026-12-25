@@ -1,0 +1,31 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+
+# Rust
+target/
+
+# Frontend
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Hosting tools
+.vercel/
+
+# Raw downloaded feeds (small test fixtures are allowed)
+google_transit.zip
+/data/
+
+# Logs, editors and system files
+*.log
+.DS_Store
+.idea/
+.vscode/

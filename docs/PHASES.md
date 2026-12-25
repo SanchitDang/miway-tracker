@@ -1,0 +1,84 @@
+# Phases and progress
+
+This is the project's record of what is decided, done and next. Tick an item only when it is merged and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
+
+**Current phase:** 2, Backend foundation
+
+## Decisions
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Repository | One public monorepo, separate `backend/` and `frontend/` | Independent builds and deployments |
+| Backend host | Render free tier | Runs a normal long-lived Axum server, so caches and recent bus positions stay in memory |
+| Frontend host | Vercel | Suits a static Vite app |
+| Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
+| Keep-awake | External uptime monitor calling `/api/health` every 12 minutes | Render sleeps after 15 idle minutes. A monitor needs no extra code and can send alerts |
+| Main ETA source | MiWay TripUpdates | Official per-stop predictions |
+| ETA fallback | Distance along the route shape, then schedule only | Never invent an estimate |
+| Saved places | `localStorage`, behind one storage module | Stays on the device. A database can replace it later |
+| Bus changes | Shown and labelled "Change buses" | "Stay onboard" is only for confirmed same-bus trips |
+| Database | None for now | No current need |
+
+## Phase 1: Investigation and architecture
+
+- [x] Review the existing Node.js app
+- [x] Check the domain rules against MiWay's real feeds
+- [x] Choose the architecture and hosting
+- [x] Write the project documents
+- [x] Create the repository
+
+## Phase 2: Backend foundation
+
+- [ ] Install the Rust toolchain
+- [ ] Create the Axum project with configuration, logging and error types
+- [ ] Add `/api/health/live`
+- [ ] Add CI: format, lint, test and secret scan
+
+## Phase 3: Static schedule
+
+- [ ] Parse GTFS and extract Route 90, streaming `stop_times.txt`
+- [ ] Generate the small Route 90 data file shipped with the backend
+- [ ] Service calendar, including exceptions and the next service date
+- [ ] Service times across midnight and daylight saving changes
+- [ ] Route, stop, departure and trip endpoints
+- [ ] Refresh the schedule with `ETag` and validate it before swapping
+
+## Phase 4: Live vehicles
+
+- [ ] Decode VehiclePositions and TripUpdates with Prost
+- [ ] Shared live cache, with one upstream request at a time
+- [ ] Match vehicles to trips, tolerating unknown trips and missing fields
+- [ ] Freshness, and moving, stopped or unknown status
+- [ ] Vehicles endpoint and full `/api/health`
+- [ ] Compare results with the Node.js app
+
+## Phase 5: Frontend
+
+- [ ] Vite, React and TypeScript project, carrying over the working UI
+- [ ] Map with route lines, stops, buses and legend
+- [ ] Bus and stop details, departures and navigation links
+- [ ] Loading, empty, stale, no-service and error states
+
+## Phase 6: Journeys and ETAs
+
+- [ ] Same-bus pairing by `block_id`
+- [ ] Journeys between saved places, including "Change buses"
+- [ ] Match stops and buses to route shapes in order
+- [ ] ETA from TripUpdates, with distance and schedule fallbacks
+- [ ] Early, late and already-passed handling
+- [ ] Journey cards, first-launch setup and favourites
+
+## Phase 7: Release
+
+- [ ] PWA support and Add to Home Screen
+- [ ] Deploy the backend to Render and the frontend to Vercel
+- [ ] Set up the uptime monitor and alerts
+- [ ] Check ETA accuracy against real buses on a weekday
+
+## Open items
+
+- [ ] Confirm MiWay's data licence terms before release
+- [ ] Confirm the uptime monitor's free limits
+- [ ] Confirm TripUpdates accuracy; only one Route 90 prediction has been observed
+- [ ] Confirm that MiWay's feeds keep updating overnight, so health checks don't raise false alerts
+- [ ] Choose a licence for this repository
