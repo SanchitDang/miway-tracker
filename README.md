@@ -2,7 +2,7 @@
 
 A mobile-first live tracker for MiWay Route 90 (Terragar-Copenhagen Loop) in Mississauga, Ontario, with a Rust backend and a React frontend.
 
-> **Status:** early development. The architecture is settled and the application code comes next. See [the phases](docs/PHASES.md) for progress.
+> **Status:** early development. The backend foundation is in place, and the Route 90 schedule comes next. See [the phases](docs/PHASES.md) for progress.
 
 ## Planned features
 
@@ -31,7 +31,7 @@ frontend/   React app
 docs/       Architecture, domain rules, conventions and progress
 ```
 
-The two applications build and deploy independently. Steps for running them locally will be added with the code.
+The two applications build and deploy independently. To run the API locally, see the [backend guide](backend/README.md). The frontend has not been started.
 
 ## Development and releases
 

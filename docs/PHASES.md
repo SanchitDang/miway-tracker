@@ -2,7 +2,7 @@
 
 This is the project's record of what is decided, done and next. Tick an item only when it is on `dev` and its checks pass. When a decision changes, update the table here and the relevant document in the same commit.
 
-**Current phase:** 2, Backend foundation
+**Current phase:** 3, Static schedule
 
 ## Decisions
 
@@ -13,6 +13,7 @@ This is the project's record of what is decided, done and next. Tick an item onl
 | Deployment | A merge to `main` deploys automatically through the Render and Vercel GitHub integrations | No deploy tokens to store or leak |
 | Checks | GitHub Actions on `dev` and on pull requests to `main` | Broken code does not reach production |
 | Backend packaging | Multi-stage Docker image | The same build runs locally and on Render |
+| Rust version | 1.100.1 in `rust-toolchain.toml` and the Dockerfile | The newest version with an official Docker image when chosen. Update both together |
 | Backend host | Render free tier | Runs a normal long-lived Axum server, so caches and recent bus positions stay in memory |
 | Frontend host | Vercel | Suits a static Vite app |
 | Backend fallback | Vercel Rust runtime | Still in beta, so not the first choice. Keep host-specific code out of the core |
@@ -34,12 +35,12 @@ This is the project's record of what is decided, done and next. Tick an item onl
 
 ## Phase 2: Backend foundation
 
-- [ ] Install the Rust toolchain
-- [ ] Create the Axum project with configuration, logging and error types
-- [ ] Add `/api/health/live`
-- [ ] Add the backend Dockerfile
-- [ ] Add GitHub Actions checks: format, lint, test, build and secret scan
-- [ ] Protect `main`: pull requests only, with passing checks
+- [x] Install the Rust toolchain
+- [x] Create the Axum project with configuration, logging and error types
+- [x] Add `/api/health/live`
+- [x] Add the backend Dockerfile
+- [x] Add GitHub Actions checks: format, lint, test, build and secret scan
+- [x] Protect `main`: pull requests only, with passing checks
 
 ## Phase 3: Static schedule
 
